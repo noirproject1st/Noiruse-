@@ -1,0 +1,327 @@
+<resources>
+    <string name="app_name">Noiruse</string>
+    <string name="address_bar_placeholder">Search or enter website</string>
+    <string name="address_bar_accessibility">Address bar</string>
+    <string name="search_field_clear">Clear address</string>
+    <string name="search_field_cancel">Cancel</string>
+    <string name="paste_and_go">Paste &amp; Go</string>
+    <string name="open_url">Open URL</string>
+    <string name="search_web_for">Search web for \"%1$s\"</string>
+
+    <string name="nav_back">Back</string>
+    <string name="nav_forward">Forward</string>
+    <string name="nav_reload">Reload page</string>
+    <string name="nav_stop">Stop loading</string>
+    <string name="nav_share">Share page</string>
+    <string name="nav_tabs">Open tabs</string>
+    <string name="nav_tabs_count">%1$d open tabs</string>
+    <string name="nav_new_tab">New tab</string>
+    <string name="nav_done">Done</string>
+    <string name="nav_close_tab">Close tab</string>
+    <string name="nav_close_all_tabs">Close All</string>
+
+    <string name="start_title">Noiruse</string>
+    <string name="start_subtitle">Clean, focused browsing. Enter a web address or search below to begin.</string>
+    <string name="start_phase_hint">Tap the bar below to browse</string>
+    <string name="new_tab_title">New Tab</string>
+    <string name="tab_grid_title_single">1 Tab</string>
+    <string name="tab_grid_title_plural">%1$d Tabs</string>
+    <string name="tab_grid_empty_title">No open tabs</string>
+    <string name="tab_grid_empty_body">Tap the + button to open a new page.</string>
+    <string name="tab_closed_message">Closed \"%1$s\"</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_go_home">New Tab</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_close">Close</string>
+
+    <string name="offline_banner">No internet connection</string>
+    <string name="slow_page_banner">This page is taking longer than usual…</string>
+    <string name="error_no_internet_title">You\'re offline</string>
+    <string name="error_no_internet_body">Noiruse cannot open this page because your device is not connected to the internet.</string>
+    <string name="error_load_failed_title">Can\'t open this page</string>
+    <string name="error_load_failed_body">The server could not be reached or took too long to respond.</string>
+    <string name="error_ssl_title">Connection is not private</string>
+    <string name="error_ssl_body">The security certificate for this site could not be verified. Loading has been stopped to protect you.</string>
+    <string name="ssl_secure_desc">Secure HTTPS connection</string>
+    <string name="ssl_insecure_desc">Not secure HTTP connection</string>
+
+    <string name="share_chooser_title">Share page</string>
+    <string name="share_nothing">Nothing to share on a blank tab</string>
+    <string name="theme_toggle_desc">Switch theme mode</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_system">Auto</string>
+
+    <!-- Phase 2 strings -->
+    <string name="pull_to_refresh">Release to refresh</string>
+    <string name="pinned_section_title">Pinned</string>
+    <string name="action_pin_tab">Pin Tab</string>
+    <string name="action_unpin_tab">Unpin Tab</string>
+    <string name="action_move_to_group">Move to Group</string>
+    <string name="action_tab_options">Tab options</string>
+
+    <string name="tab_groups_title">Tab Groups</string>
+    <string name="tab_group_new">New Group</string>
+    <string name="tab_group_rename">Rename Group</string>
+    <string name="tab_group_delete">Delete Group</string>
+    <string name="tab_group_name_hint">Group name</string>
+    <string name="action_create">Create</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+
+    <string name="recently_closed_title">Recently Closed Tabs</string>
+    <string name="recently_closed_desc">Recently closed tabs</string>
+    <string name="recently_closed_empty">No recently closed tabs</string>
+    <string name="recently_closed_empty_body">Tabs you close will appear here so you can reopen them anytime.</string>
+    <string name="action_clear_all">Clear</string>
+    <string name="action_reopen">Reopen</string>
+
+    <string name="preview_open">Open</string>
+    <string name="preview_open_new_tab">Open in New Tab</string>
+    <string name="preview_copy_link">Copy Link</string>
+    <string name="preview_link_copied">Link copied</string>
+    <string name="preview_image_label">Image preview</string>
+    <string name="preview_link_label">Link preview</string>
+
+    <string name="renderer_stopped_title">This page stopped responding</string>
+    <string name="renderer_stopped_body">The page renderer was stopped by the system. Tap Retry to reload this tab.</string>
+
+    <!-- Phase 3 strings -->
+    <string name="start_favorites_title">Favorites</string>
+    <string name="start_frequently_visited_title">Frequently Visited</string>
+    <string name="start_add_favorite">Add</string>
+    <string name="start_customize">Customize</string>
+    <string name="start_customize_title">Customize Start Page</string>
+    <string name="start_wallpaper_title">Background Image</string>
+    <string name="wallpaper_default">Auto</string>
+    <string name="wallpaper_aurora">Aurora</string>
+    <string name="wallpaper_sand">Sand</string>
+    <string name="wallpaper_minimal">Minimal</string>
+    <string name="wallpaper_pick_photo">Choose Photo</string>
+    <string name="wallpaper_custom">Custom</string>
+    <string name="start_favorites_empty">Pin your go-to sites here for one-tap access.</string>
+    <string name="start_visit_count">%1$d visits</string>
+    <string name="start_visit_count_single">1 visit</string>
+
+    <string name="library_title">Library</string>
+    <string name="library_open_desc">Open library</string>
+    <string name="library_tab_bookmarks">Bookmarks</string>
+    <string name="library_tab_reading_list">Reading</string>
+    <string name="library_tab_history">History</string>
+    <string name="library_tab_offline">Offline</string>
+
+    <string name="bookmarks_empty_title">No bookmarks yet</string>
+    <string name="bookmarks_empty_body">Save pages from any website or tap + to add one manually.</string>
+    <string name="bookmark_add">Add Bookmark</string>
+    <string name="bookmark_remove">Remove Bookmark</string>
+    <string name="bookmark_add_favorite">Add to Favorites</string>
+    <string name="bookmark_remove_favorite">Remove from Favorites</string>
+    <string name="bookmark_add_title_hint">Title</string>
+    <string name="bookmark_add_url_hint">Website URL</string>
+
+    <string name="reading_list_empty_title">Reading list is empty</string>
+    <string name="reading_list_empty_body">Save articles to catch up later.</string>
+    <string name="reading_list_add">Add to Reading List</string>
+    <string name="reading_list_remove">Remove from Reading List</string>
+    <string name="reading_list_filter_all">All</string>
+    <string name="reading_list_filter_unread">Unread</string>
+    <string name="reading_list_mark_read">Mark as Read</string>
+    <string name="reading_list_mark_unread">Mark as Unread</string>
+
+    <string name="history_search_hint">Search history</string>
+    <string name="history_empty_title">No browsing history</string>
+    <string name="history_empty_body">Websites you visit will appear here so you can search and reopen them.</string>
+    <string name="history_no_matches">No matching history entries</string>
+    <string name="history_clear_title">Clear browsing history?</string>
+    <string name="history_clear_body">This permanently removes all visited page records from this device.</string>
+    <string name="history_today">Today</string>
+    <string name="history_yesterday">Yesterday</string>
+    <string name="history_earlier">Earlier</string>
+
+    <string name="offline_save_action">Save Offline Copy</string>
+    <string name="offline_saved_badge">Saved for offline</string>
+    <string name="offline_empty_title">No offline pages</string>
+    <string name="offline_empty_body">Save any loaded webpage to read it later without an internet connection.</string>
+    <string name="offline_copy_label">Offline Copy</string>
+    <string name="offline_clear_confirm_title">Delete all offline pages?</string>
+    <string name="offline_clear_confirm_body">This deletes all saved webpage copies stored on this device.</string>
+
+    <string name="page_actions_title">Page Actions</string>
+    <string name="page_actions_desc">Page actions</string>
+    <string name="toast_bookmark_added">Bookmark saved</string>
+    <string name="toast_bookmark_removed">Bookmark removed</string>
+    <string name="toast_reading_added">Added to Reading List</string>
+    <string name="toast_reading_removed">Removed from Reading List</string>
+    <string name="toast_offline_saved">Saved for offline reading</string>
+    <string name="toast_offline_failed">Could not save offline copy</string>
+    <string name="toast_wallpaper_failed">Could not load selected photo</string>
+
+    <!-- Phase 4 strings -->
+    <string name="private_mode_label">Private</string>
+    <string name="regular_mode_label">Tabs</string>
+    <string name="private_mode_badge">Private Browsing</string>
+    <string name="private_mode_toggle_on">Open Private Browsing</string>
+    <string name="private_mode_toggle_off">Exit Private Browsing</string>
+    <string name="private_mode_desc">Private tabs are kept in memory only and cleared when closed.</string>
+    <string name="private_mode_cookie_note">On Android WebView, cookies and site storage share one browser store across tabs. Use Clear Data to wipe cookies completely.</string>
+    <string name="private_lock_title">Private Browsing Locked</string>
+    <string name="private_lock_body">Unlock with your device screen lock or biometrics to view private tabs.</string>
+    <string name="private_lock_unlock">Unlock Private Tabs</string>
+    <string name="private_lock_prompt_title">Unlock Private Browsing</string>
+    <string name="private_lock_prompt_subtitle">Confirm it\'s you to access private tabs in Noiruse</string>
+    <string name="private_lock_switch_regular">Switch to Regular Tabs</string>
+    <string name="private_lock_now">Lock Now</string>
+    <string name="private_lock_unavailable">Set up a screen lock in device Settings to lock Private Browsing.</string>
+    <string name="private_close_all">Close Private Tabs</string>
+    <string name="toast_private_cleared">Private tabs cleared</string>
+
+    <string name="privacy_report_title">Privacy Report</string>
+    <string name="privacy_report_summary_single">1 tracker blocked</string>
+    <string name="privacy_report_summary_plural">%1$d trackers blocked</string>
+    <string name="privacy_report_session_count">%1$d blocked in this private session</string>
+    <string name="privacy_report_top_trackers">Top Blocked Domains</string>
+    <string name="privacy_report_protected_sites">Recently Protected Sites</string>
+    <string name="privacy_report_empty">Trackers and ad requests blocked during regular browsing will appear here.</string>
+    <string name="privacy_controls_title">Protection Controls</string>
+    <string name="privacy_content_blocker">Content Blocker</string>
+    <string name="privacy_content_blocker_sub">Block known ad networks and scripts</string>
+    <string name="privacy_popup_blocker">Pop-up Blocker</string>
+    <string name="privacy_popup_blocker_sub">Stop unwanted windows from opening</string>
+    <string name="privacy_tracking_protection">Tracking Protection</string>
+    <string name="privacy_tracking_protection_sub">Block cross-site analytics trackers</string>
+    <string name="privacy_third_party_cookies">Block 3rd-Party Cookies</string>
+    <string name="privacy_third_party_cookies_sub">Limit cross-site cookie tracking</string>
+    <string name="privacy_fraud_warning">Fraudulent Site Warning</string>
+    <string name="privacy_fraud_warning_sub">Warn on phishing and Safe Browsing hits</string>
+    <string name="privacy_lock_toggle">Lock Private Browsing</string>
+    <string name="privacy_lock_toggle_sub">Require device lock or biometrics</string>
+    <string name="toast_popup_blocked">Pop-up blocked</string>
+
+    <string name="error_fraud_title">Deceptive Website Warning</string>
+    <string name="error_fraud_default_body">Noiruse stopped loading this page to help protect your passwords, personal info, or device.</string>
+    <string name="error_fraud_back_safety">Go Back to Safety</string>
+
+    <string name="site_permissions_title">Site Permissions</string>
+    <string name="site_permissions_current_site">Current Website</string>
+    <string name="site_permissions_saved_sites">Saved Site Rules</string>
+    <string name="site_permissions_empty">No custom site permissions saved yet.</string>
+    <string name="site_perm_camera">Camera</string>
+    <string name="site_perm_microphone">Microphone</string>
+    <string name="site_perm_location">Location</string>
+    <string name="site_perm_popups">Allow Pop-ups</string>
+    <string name="site_perm_allow_content">Allow Ads &amp; Trackers</string>
+    <string name="site_perm_state_ask">Ask</string>
+    <string name="site_perm_state_allow">Allow</string>
+    <string name="site_perm_state_block">Block</string>
+    <string name="site_perm_prompt_title">Permission Request</string>
+    <string name="site_perm_prompt_body">%1$s wants to use your %2$s.</string>
+    <string name="site_perm_remember">Remember for this site</string>
+    <string name="site_perm_action_allow">Allow</string>
+    <string name="site_perm_action_block">Block</string>
+    <string name="toast_permission_denied">System permission denied — blocked for this site</string>
+
+    <string name="clear_data_title">Clear Browsing Data</string>
+    <string name="clear_data_subtitle">Choose what to remove from this device.</string>
+    <string name="clear_data_history">Browsing History</string>
+    <string name="clear_data_history_sub">Visited pages and search suggestions</string>
+    <string name="clear_data_cookies">Cookies &amp; Site Data</string>
+    <string name="clear_data_cookies_sub">Signs you out of sites across all tabs</string>
+    <string name="clear_data_cache">Cache &amp; Form Data</string>
+    <string name="clear_data_cache_sub">Temporary web files and autofill entries</string>
+    <string name="clear_data_offline">Offline Pages</string>
+    <string name="clear_data_offline_sub">Saved offline webpage copies</string>
+    <string name="clear_data_privacy_stats">Privacy Report Stats</string>
+    <string name="clear_data_privacy_stats_sub">Blocked tracker counts and domain log</string>
+    <string name="clear_data_site_perms">Site Permissions</string>
+    <string name="clear_data_site_perms_sub">Reset saved camera, mic, location, and pop-up rules</string>
+    <string name="clear_data_confirm">Clear Selected</string>
+    <string name="toast_data_cleared">Selected browsing data cleared</string>
+
+    <!-- Phase 5 -->
+    <string name="reader_title">Reader View</string>
+    <string name="reader_open">Show Reader</string>
+    <string name="reader_loading">Preparing clean reading view…</string>
+    <string name="reader_read_time">%1$d min read</string>
+    <string name="reader_exit">Exit Reader</string>
+    <string name="toast_reader_unavailable">Reader view is unavailable for this page</string>
+
+    <string name="listen_action">Listen to Page</string>
+    <string name="listen_pause">Pause speech</string>
+    <string name="listen_resume">Resume speech</string>
+    <string name="listen_stop">Stop reading</string>
+    <string name="listen_chunk_progress">Part %1$d of %2$d</string>
+    <string name="toast_listen_unavailable">No readable text found to read aloud</string>
+
+    <string name="translate_action">Translate Page</string>
+    <string name="translate_title">Translate Website</string>
+    <string name="translate_note">Opens this page through Google Translate Web (no API key or account required). Private pages are only sent when you tap a language.</string>
+    <string name="toast_translate_unavailable">Translation is only available for live websites</string>
+
+    <string name="find_in_page_action">Find in Page</string>
+    <string name="find_in_page_hint">Find in page</string>
+    <string name="find_prev">Previous match</string>
+    <string name="find_next">Next match</string>
+
+    <string name="text_size_label">Text Size</string>
+    <string name="text_size_smaller">Decrease text size</string>
+    <string name="text_size_larger">Increase text size</string>
+
+    <string name="desktop_site_on">Request Desktop Website</string>
+    <string name="desktop_site_off">Request Mobile Website</string>
+    <string name="toast_desktop_site_on">Desktop website requested</string>
+    <string name="toast_desktop_site_off">Mobile website requested</string>
+
+    <string name="add_home_screen_action">Add to Home Screen</string>
+    <string name="toast_shortcut_requested">Shortcut request sent to launcher</string>
+    <string name="toast_shortcut_unsupported">Your launcher does not support pinned shortcuts</string>
+
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_empty">Downloaded files from websites will appear here.</string>
+    <string name="downloads_open_folder">Open Downloads</string>
+    <string name="downloads_status_pending">Queued</string>
+    <string name="downloads_status_running">Downloading…</string>
+    <string name="downloads_status_done">Saved</string>
+    <string name="downloads_status_failed">Failed</string>
+    <string name="toast_download_started">Downloading %1$s</string>
+    <string name="toast_download_failed">Unable to start download</string>
+    <string name="toast_download_open_failed">Could not open downloaded file</string>
+
+    <string name="profiles_title">Profiles</string>
+    <string name="profiles_create_hint">Profile name (e.g. Work)</string>
+    <string name="profiles_create_action">Create Profile</string>
+    <string name="profiles_active_badge">Active</string>
+    <string name="profiles_note">Profiles separate your tabs, tab groups, bookmarks, favorites, search engine, and saved logins. Standard Android WebView shares one cookie jar across profiles.</string>
+    <string name="toast_profile_switched">Switched to %1$s</string>
+
+    <string name="autofill_title">Autofill &amp; Passkeys</string>
+    <string name="autofill_system_button">System Password Manager</string>
+    <string name="autofill_vault_title">Local Encrypted Logins</string>
+    <string name="autofill_vault_empty">No saved logins in this profile yet.</string>
+    <string name="autofill_add_title">Add Login</string>
+    <string name="autofill_host_hint">Website (e.g. example.com)</string>
+    <string name="autofill_user_hint">Username or email</string>
+    <string name="autofill_pass_hint">Password</string>
+    <string name="autofill_save_action">Save Encrypted</string>
+    <string name="autofill_fill_action">Fill on Page</string>
+    <string name="autofill_copy_password">Copy password</string>
+    <string name="autofill_reveal_unlock">Unlock to reveal or copy saved passwords</string>
+    <string name="toast_login_saved">Login saved with device encryption</string>
+    <string name="toast_login_save_failed">Enter a website, username, and password</string>
+    <string name="toast_login_decrypt_failed">Could not decrypt saved password on this device</string>
+    <string name="toast_autofill_requires_https">Autofill only runs on secure HTTPS websites</string>
+    <string name="toast_autofill_host_mismatch">This login belongs to a different website</string>
+    <string name="toast_autofill_filled">Login fields filled — review and tap Sign In</string>
+    <string name="toast_autofill_no_fields">No sign-in fields found on this page</string>
+    <string name="toast_password_copied">Password copied to clipboard</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_search_engine">Search Engine</string>
+    <string name="settings_desktop_default">Request Desktop Site by Default</string>
+    <string name="settings_section_general">General</string>
+    <string name="settings_section_browsing">Tools &amp; Profiles</string>
+    <string name="settings_section_privacy">Privacy &amp; Security</string>
+    <string name="settings_section_about">About &amp; WebView Notes</string>
+    <string name="settings_about_limitations">Noiruse stores data locally with no login server or paid API. Android WebView shares one cookie/storage store across tabs &amp; profiles, native passkeys depend on Android 14+ and your system password manager, and page translation uses free Google Translate Web.</string>
+</resources>

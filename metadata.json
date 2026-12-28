@@ -1,0 +1,6 @@
+{
+  "name": "Noiruse",
+  "description": "Lightweight liquid-glass mobile web browser with floating bottom navigation, tab grid, and session restore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
