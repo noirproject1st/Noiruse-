@@ -36,11 +36,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -158,9 +162,15 @@ fun BrowserScreen(
             controller.hide(WindowInsetsCompat.Type.systemBars())
             onDispose {
                 activity.requestedOrientation = previousOrientation
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
                 controller.show(WindowInsetsCompat.Type.systemBars())
             }
         } else {
+            if (activity != null && window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
             onDispose { }
         }
     }
@@ -292,7 +302,7 @@ fun BrowserScreen(
         hideBarForPageInput -> 0.dp
         uiState.isToolbarManuallyHidden -> 0.dp
         uiState.isBarCompact -> 54.dp
-        else -> 66.dp
+        else -> 64.dp
     }
     val animatedWebViewBottomInset by animateDpAsState(
         targetValue = targetWebViewBottomBarInset,
@@ -445,7 +455,7 @@ fun BrowserScreen(
                         .statusBarsPadding()
                         .then(
                             if (hideBarForPageInput) {
-                                Modifier.imePadding()
+                                Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                             } else {
                                 Modifier
                                     .navigationBarsPadding()
@@ -607,7 +617,19 @@ fun BrowserScreen(
             )
         }
 
-        // Single floating iOS-26-Safari-style Liquid Glass bottom bar
+        // Cohesive safe-area backdrop directly behind the gesture indicator / 3-button nav bar
+        // so the Android system navigation controls remain cleanly separated and always legible.
+        if (!uiState.isTabGridOpen && !isPrivateLocked && !uiState.isOnStartPage && !hideBarForPageInput) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .windowInsetsBottomHeight(WindowInsets.navigationBars)
+                    .background(bottomPageColor.copy(alpha = 0.94f)),
+            )
+        }
+
+        // Single floating iOS-Safari-style Liquid Glass bottom bar
         AnimatedVisibility(
             visible = showBottomBar,
             enter = fadeIn(NoiruseMotion.sharedSpring()),

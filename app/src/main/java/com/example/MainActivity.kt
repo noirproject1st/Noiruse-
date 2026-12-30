@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -11,6 +12,9 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.browser.BrowserViewModel
 import com.example.data.AppearancePreferences
@@ -84,7 +88,16 @@ class MainActivity : ComponentActivity() {
         HomeShortcutHelper.extractSafeLaunchUrl(intent)?.let { launchUrl ->
             viewModel.openExternalLaunchUrl(launchUrl)
         }
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+        ensureSystemBarsVisible()
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
@@ -105,18 +118,16 @@ class MainActivity : ComponentActivity() {
                 viewModel.webViewManager.updateThemeBackgroundColor(isDark)
             }
 
-            LaunchedEffect(effectiveTopDark, effectiveBottomDark, uiState.isOnStartPage, uiState.isTabGridOpen) {
-                val statusStyle = if (effectiveTopDark) {
-                    SystemBarStyle.dark(Color.TRANSPARENT)
-                } else {
-                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+            // Update only icon/gesture-pill contrast in place without re-calling enableEdgeToEdge()
+            // to avoid OxygenOS 16 navigation bar relayout jitter or disappearing gesture pills.
+            LaunchedEffect(effectiveTopDark, effectiveBottomDark) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !effectiveTopDark
+                controller.isAppearanceLightNavigationBars = !effectiveBottomDark
+                if (viewModel.fullscreenVideoView.value == null) {
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                    controller.show(WindowInsetsCompat.Type.systemBars())
                 }
-                val navStyle = if (effectiveBottomDark) {
-                    SystemBarStyle.dark(Color.TRANSPARENT)
-                } else {
-                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                }
-                enableEdgeToEdge(statusBarStyle = statusStyle, navigationBarStyle = navStyle)
             }
 
             NoiruseTheme(
@@ -132,6 +143,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun ensureSystemBarsVisible() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+        controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+
     override fun onPause() {
         viewModel.onHostPause()
         super.onPause()
@@ -139,6 +156,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (viewModel.fullscreenVideoView.value == null) {
+            ensureSystemBarsVisible()
+        }
         viewModel.onHostResume()
     }
 

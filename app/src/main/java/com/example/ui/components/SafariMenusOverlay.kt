@@ -18,17 +18,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -159,23 +164,25 @@ fun MoreMenuPopup(
 
     val glass = NoiruseThemeTokens.glass
     val density = LocalDensity.current
-    var measuredMenuHeightDp by remember { mutableStateOf(496.dp) }
+    var measuredMenuHeightDp by remember { mutableStateOf(510.dp) }
     val targetMenuHeightDp = measuredMenuHeightDp.coerceIn(220.dp, 540.dp)
     val clamped = p.coerceIn(0f, 1f)
+    val isMorphSettled = (visible && p >= 0.99f) || (!visible && p <= 0.01f)
 
-    val containerWidth = lerp(48.dp, 268.dp, p.coerceAtLeast(0f))
-    val containerHeight = lerp(48.dp, targetMenuHeightDp, p.coerceAtLeast(0f))
-    val cornerRadius = lerp(24.dp, 30.dp, clamped)
+    // Matches Piece 3 (right 50dp circle button sitting at end=10dp, bottom=6dp above nav bar)
+    val containerWidth = lerp(50.dp, 268.dp, p.coerceAtLeast(0f))
+    val containerHeight = lerp(50.dp, targetMenuHeightDp, p.coerceAtLeast(0f))
+    val cornerRadius = lerp(25.dp, 30.dp, clamped)
     val endPad = lerp(10.dp, 12.dp, clamped)
-    val bottomPad = lerp(10.dp, 68.dp, p.coerceAtLeast(0f))
-    val contentAlpha = ((clamped - 0.18f) / 0.72f).coerceIn(0f, 1f)
-    val buttonIconAlpha = (1f - clamped / 0.28f).coerceIn(0f, 1f)
-    val contentShiftPx = with(density) { (1f - clamped) * 14.dp.toPx() }
+    val bottomPad = lerp(6.dp, 64.dp, p.coerceAtLeast(0f))
+    val contentAlpha = ((clamped - 0.16f) / 0.70f).coerceIn(0f, 1f)
+    val buttonIconAlpha = (1f - clamped / 0.25f).coerceIn(0f, 1f)
+    val contentShiftPx = with(density) { (1f - clamped) * 12.dp.toPx() }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = (0.22f * clamped).coerceIn(0f, 0.22f)))
+            .background(Color.Black.copy(alpha = (0.20f * clamped).coerceIn(0f, 0.20f)))
             .then(
                 if (visible) {
                     Modifier.clickable(
@@ -189,13 +196,14 @@ fun MoreMenuPopup(
             ),
         contentAlignment = Alignment.BottomEnd,
     ) {
+        // Constant elevation eliminates per-frame RenderNode shadow rebuilds on 120Hz SD 695
         LiquidGlassSurface(
             shape = RoundedCornerShape(cornerRadius),
             tier = GlassTier.MENU,
-            elevation = (10f + 14f * clamped).dp,
+            elevation = 16.dp,
             contentAlignment = Alignment.BottomEnd,
             modifier = Modifier
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(end = endPad, bottom = bottomPad)
                 .width(containerWidth)
                 .height(containerHeight)
@@ -228,7 +236,7 @@ fun MoreMenuPopup(
                     .requiredWidth(268.dp)
                     .heightIn(max = 540.dp)
                     .onSizeChanged { size ->
-                        if (size.height > 0) {
+                        if (size.height > 0 && isMorphSettled) {
                             measuredMenuHeightDp = with(density) { size.height.toDp() }
                         }
                     }
@@ -402,49 +410,81 @@ fun QuickPageMenuPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(NoiruseMotion.sharedSpring()) +
-            scaleIn(
-                initialScale = 0.34f,
-                transformOrigin = TransformOrigin(0.32f, 0.98f),
-                animationSpec = NoiruseMotion.sharedSpring(),
+    val morphProgress = remember { Animatable(if (visible) 1f else 0f) }
+
+    LaunchedEffect(visible) {
+        morphProgress.animateTo(
+            targetValue = if (visible) 1f else 0f,
+            animationSpec = if (visible) {
+                NoiruseMotion.sharedSpring()
+            } else {
+                NoiruseMotion.exitSpring()
+            },
+        )
+    }
+
+    val p = morphProgress.value.coerceIn(0f, 1.04f)
+    if (!visible && p <= 0.01f) return
+
+    val glass = NoiruseThemeTokens.glass
+    val density = LocalDensity.current
+    val fg = MaterialTheme.colorScheme.onSurface
+    val targetPanelHeightDp = if (hiddenCount > 0) 268.dp else 220.dp
+    val clamped = p.coerceIn(0f, 1f)
+
+    val cornerRadius = lerp(25.dp, 30.dp, clamped)
+    val bottomPad = lerp(6.dp, 64.dp, p.coerceAtLeast(0f))
+    val contentAlpha = ((clamped - 0.14f) / 0.72f).coerceIn(0f, 1f)
+    val contentShiftPx = with(density) { (1f - clamped) * 14.dp.toPx() }
+    val scaleX = 0.86f + 0.14f * clamped
+    val scaleY = 0.74f + 0.26f * clamped
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = (0.20f * clamped).coerceIn(0f, 0.20f)))
+            .then(
+                if (visible) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    )
+                } else {
+                    Modifier
+                },
             ),
-        exit = fadeOut(NoiruseMotion.exitSpring()) +
-            scaleOut(
-                targetScale = 0.34f,
-                transformOrigin = TransformOrigin(0.32f, 0.98f),
-                animationSpec = NoiruseMotion.exitSpring(),
-            ),
-        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        val glass = NoiruseThemeTokens.glass
-        val fg = MaterialTheme.colorScheme.onSurface
-        Box(
+        LiquidGlassSurface(
+            shape = RoundedCornerShape(cornerRadius),
+            tier = GlassTier.MENU,
+            elevation = 16.dp,
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.24f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-            contentAlignment = Alignment.BottomCenter,
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(horizontal = 14.dp)
+                .padding(bottom = bottomPad)
+                .widthIn(max = 380.dp)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    this.scaleX = scaleX
+                    this.scaleY = scaleY
+                    transformOrigin = TransformOrigin(0.32f, 1f)
+                }
+                .height(lerp(50.dp, targetPanelHeightDp, p.coerceAtLeast(0f)))
+                .clickable(enabled = false, onClick = {})
+                .testTag("quick_page_menu_panel"),
         ) {
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(30.dp),
-                tier = GlassTier.MENU,
-                elevation = 24.dp,
+            Column(
                 modifier = Modifier
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp)
-                    .padding(bottom = 68.dp)
-                    .widthIn(max = 380.dp)
                     .fillMaxWidth()
-                    .clickable(enabled = false, onClick = {})
-                    .testTag("quick_page_menu_panel"),
+                    .graphicsLayer {
+                        alpha = contentAlpha
+                        translationY = contentShiftPx
+                    }
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
             ) {
-                Column(modifier = Modifier.padding(vertical = 8.dp)) {
                     PopupMenuItemRow(
                         icon = Icons.Rounded.VisibilityOff,
                         label = stringResource(R.string.quick_hide_distracting),
@@ -555,7 +595,6 @@ fun QuickPageMenuPanel(
                 }
             }
         }
-    }
 }
 
 /**

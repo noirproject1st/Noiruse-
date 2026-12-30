@@ -2,12 +2,12 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,16 +25,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -145,16 +148,17 @@ fun FloatingBottomBar(
         !uiState.isOnStartPage
 
     val bottomPadding by animateDpAsState(
-        targetValue = if (isCompact) 6.dp else 10.dp,
+        targetValue = if (isCompact) 4.dp else 6.dp,
         animationSpec = NoiruseMotion.dpSpring(),
         label = "barBottomPad",
     )
 
+    // Use navigationBars.union(ime) so the system gesture bar / 3-button nav bar and IME never double-pad
+    // or cause a vertical jump when opening/closing the keyboard.
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding()
+            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
             .padding(horizontal = 10.dp)
             .padding(bottom = bottomPadding),
         contentAlignment = Alignment.BottomCenter,
@@ -166,8 +170,15 @@ fun FloatingBottomBar(
                 else -> SingleBarMode.EXPANDED
             },
             transitionSpec = {
-                fadeIn(animationSpec = tween(durationMillis = 190, delayMillis = 90)) togetherWith
-                    fadeOut(animationSpec = tween(durationMillis = 110))
+                (fadeIn(NoiruseMotion.sharedSpring()) +
+                    scaleIn(initialScale = 0.92f, animationSpec = NoiruseMotion.sharedSpring()))
+                    .togetherWith(
+                        fadeOut(NoiruseMotion.exitSpring()) +
+                            scaleOut(targetScale = 0.92f, animationSpec = NoiruseMotion.exitSpring()),
+                    )
+                    .using(
+                        SizeTransform(clip = false) { _, _ -> NoiruseMotion.sharedSpring() },
+                    )
             },
             label = "singleBottomBarMode",
         ) { mode ->
@@ -286,27 +297,25 @@ private fun SingleFloatingLiquidRow(
         animationSpec = NoiruseMotion.floatSpring(),
         label = "capsuleLoadProgress",
     )
-    // Liquid bulge when the address capsule morphs into the Quick Page Menu panel
     val capsuleScaleX by animateFloatAsState(
-        targetValue = if (isQuickPageMenuOpen) 1.035f else 1f,
+        targetValue = if (isQuickPageMenuOpen) 1.02f else 1f,
         animationSpec = NoiruseMotion.sharedSpring(),
         label = "capsuleBulgeX",
     )
     val capsuleScaleY by animateFloatAsState(
-        targetValue = if (isQuickPageMenuOpen) 1.10f else 1f,
+        targetValue = if (isQuickPageMenuOpen) 1.06f else 1f,
         animationSpec = NoiruseMotion.sharedSpring(),
         label = "capsuleBulgeY",
     )
-    // Liquid drop swell & stretch when the "•••" button morphs into its popup menu
-    val moreScaleX by animateFloatAsState(
-        targetValue = if (isMoreMenuOpen) 1.15f else 1f,
-        animationSpec = NoiruseMotion.sharedSpring(),
-        label = "moreSwellX",
+    val moreAlpha by animateFloatAsState(
+        targetValue = if (isMoreMenuOpen) 0f else 1f,
+        animationSpec = NoiruseMotion.exitSpring(),
+        label = "moreDotsFade",
     )
-    val moreScaleY by animateFloatAsState(
-        targetValue = if (isMoreMenuOpen) 1.08f else 1f,
+    val moreScale by animateFloatAsState(
+        targetValue = if (isMoreMenuOpen) 0.82f else 1f,
         animationSpec = NoiruseMotion.sharedSpring(),
-        label = "moreSwellY",
+        label = "moreDotsScale",
     )
     val backInteraction = remember { MutableInteractionSource() }
     val forwardInteraction = remember { MutableInteractionSource() }
@@ -327,20 +336,20 @@ private fun SingleFloatingLiquidRow(
             shape = CircleShape,
             tier = GlassTier.BAR,
             pageTintColor = pageTintColor,
-            elevation = 14.dp,
+            elevation = 10.dp,
             borderHighlightColor = if (isPrivateMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else null,
-            modifier = Modifier.height(48.dp),
+            modifier = Modifier.height(50.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.height(48.dp),
+                modifier = Modifier.height(50.dp),
             ) {
                 IconButton(
                     onClick = onBack,
                     enabled = canGoBack,
                     interactionSource = backInteraction,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(50.dp)
                         .liquidPress(backInteraction, pressedScale = 0.88f)
                         .testTag("back_button"),
                 ) {
@@ -354,15 +363,15 @@ private fun SingleFloatingLiquidRow(
 
                 AnimatedVisibility(
                     visible = canGoForward,
-                    enter = expandHorizontally(spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                    exit = shrinkHorizontally(spring(stiffness = Spring.StiffnessMedium)) + fadeOut(),
+                    enter = expandHorizontally(NoiruseMotion.sharedSpring()) + fadeIn(NoiruseMotion.sharedSpring()),
+                    exit = shrinkHorizontally(NoiruseMotion.exitSpring()) + fadeOut(NoiruseMotion.exitSpring()),
                 ) {
                     IconButton(
                         onClick = onForward,
                         enabled = canGoForward,
                         interactionSource = forwardInteraction,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(50.dp)
                             .liquidPress(forwardInteraction, pressedScale = 0.88f)
                             .testTag("forward_button"),
                     ) {
@@ -379,19 +388,19 @@ private fun SingleFloatingLiquidRow(
 
         // Piece 2 (Middle): Rounded address capsule with page-menu icon (left), centered domain, Reload/X (right)
         LiquidGlassSurface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(25.dp),
             tier = GlassTier.BAR,
             pageTintColor = pageTintColor,
             highlightShift = (dragOffset.value / maxOffsetPx).coerceIn(-1f, 1f),
-            elevation = if (isQuickPageMenuOpen) 20.dp else 14.dp,
+            elevation = 10.dp,
             borderHighlightColor = when {
-                isQuickPageMenuOpen -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                isQuickPageMenuOpen -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                 isPrivateMode -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                 else -> null
             },
             modifier = Modifier
                 .weight(1f)
-                .height(48.dp)
+                .height(50.dp)
                 .graphicsLayer {
                     scaleX = capsuleScaleX
                     scaleY = capsuleScaleY
@@ -511,18 +520,31 @@ private fun SingleFloatingLiquidRow(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .size(48.dp)
-                            .offset(x = 3.dp)
+                            .offset(x = 2.dp)
                             .liquidPress(reloadInteraction, pressedScale = 0.86f)
                             .testTag(if (isLoading) "stop_button" else "reload_button"),
                     ) {
-                        Icon(
-                            imageVector = if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
-                            contentDescription = stringResource(
-                                if (isLoading) R.string.nav_stop else R.string.nav_reload,
-                            ),
-                            tint = contentColor,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        AnimatedContent(
+                            targetState = isLoading,
+                            transitionSpec = {
+                                (fadeIn(NoiruseMotion.pressSpring()) +
+                                    scaleIn(initialScale = 0.65f, animationSpec = NoiruseMotion.pressSpring()))
+                                    .togetherWith(
+                                        fadeOut(NoiruseMotion.exitSpring()) +
+                                            scaleOut(targetScale = 0.65f, animationSpec = NoiruseMotion.exitSpring()),
+                                    )
+                            },
+                            label = "reloadStopIconMorph",
+                        ) { loading ->
+                            Icon(
+                                imageVector = if (loading) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                                contentDescription = stringResource(
+                                    if (loading) R.string.nav_stop else R.string.nav_reload,
+                                ),
+                                tint = contentColor,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
                     }
                 }
 
@@ -549,22 +571,19 @@ private fun SingleFloatingLiquidRow(
             }
         }
 
-        // Piece 3 (Right): Round "•••" glass button that morphs seamlessly into its popup menu
+        // Piece 3 (Right): Round "•••" glass button that smoothly hands off to its morphing popup
         LiquidGlassSurface(
             shape = CircleShape,
             tier = GlassTier.BAR,
             pageTintColor = pageTintColor,
-            elevation = if (isMoreMenuOpen) 20.dp else 14.dp,
-            borderHighlightColor = when {
-                isMoreMenuOpen -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-                isPrivateMode -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                else -> null
-            },
+            elevation = 10.dp,
+            borderHighlightColor = if (isPrivateMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else null,
             modifier = Modifier
-                .size(48.dp)
+                .size(50.dp)
                 .graphicsLayer {
-                    scaleX = moreScaleX
-                    scaleY = moreScaleY
+                    alpha = moreAlpha
+                    scaleX = moreScale
+                    scaleY = moreScale
                 },
         ) {
             IconButton(
@@ -578,7 +597,7 @@ private fun SingleFloatingLiquidRow(
                 Icon(
                     imageVector = Icons.Rounded.MoreHoriz,
                     contentDescription = stringResource(R.string.more_menu_desc),
-                    tint = if (isMoreMenuOpen) MaterialTheme.colorScheme.primary else contentColor,
+                    tint = contentColor,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -962,8 +981,8 @@ private fun EditingAddressBar(
 
             LiquidGlassSurface(
                 shape = CircleShape,
-                strong = true,
-                elevation = 12.dp,
+                tier = GlassTier.BAR,
+                elevation = 10.dp,
             ) {
                 TextButton(
                     onClick = onCancel,

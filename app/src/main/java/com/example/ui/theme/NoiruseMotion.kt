@@ -21,44 +21,44 @@ import kotlinx.coroutines.delay
 object NoiruseMotion {
     /** Unified tactile spring for morphs, expansions, tab zooms, and switches (~0.28s). */
     fun <T> sharedSpring() = spring<T>(
-        dampingRatio = 0.78f,
-        stiffness = 420f,
+        dampingRatio = 0.84f,
+        stiffness = 440f,
     )
 
-    /** Slightly snappier spring for press scale and icon highlights (~0.20s). */
+    /** Slightly snappier spring for press scale and icon highlights (~0.18s). */
     fun <T> pressSpring() = spring<T>(
-        dampingRatio = 0.68f,
-        stiffness = 560f,
+        dampingRatio = 0.74f,
+        stiffness = 580f,
     )
 
     /** Soft damped spring for sliding sheets and drag-to-dismiss settle (~0.32s). */
     fun <T> sheetSpring() = spring<T>(
-        dampingRatio = 0.82f,
-        stiffness = 380f,
+        dampingRatio = 0.86f,
+        stiffness = 400f,
     )
 
     /** IntOffset spring for animated list/grid reorders. */
     fun placementSpring() = spring<IntOffset>(
-        dampingRatio = 0.80f,
-        stiffness = 400f,
+        dampingRatio = 0.84f,
+        stiffness = 420f,
     )
 
     /** Dp spring for smooth container resizing (e.g. WebView bottom bar inset). */
     fun dpSpring() = spring<Dp>(
-        dampingRatio = 0.82f,
-        stiffness = 400f,
+        dampingRatio = 0.86f,
+        stiffness = 420f,
     )
 
     /** Float spring for progress bars, alphas, and scales. */
     fun floatSpring() = spring<Float>(
-        dampingRatio = 0.80f,
-        stiffness = 420f,
+        dampingRatio = 0.86f,
+        stiffness = 440f,
     )
 
-    /** Quick exit spring (reversible mid-flight). */
+    /** Quick exit spring (reversible mid-flight, zero bounce). */
     fun <T> exitSpring() = spring<T>(
-        dampingRatio = 0.90f,
-        stiffness = 480f,
+        dampingRatio = 0.92f,
+        stiffness = 520f,
     )
 }
 

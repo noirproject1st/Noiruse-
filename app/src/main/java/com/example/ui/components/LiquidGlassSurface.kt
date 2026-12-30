@@ -146,7 +146,7 @@ fun LiquidGlassSurface(
             val alpha = when (tier) {
                 GlassTier.MENU, GlassTier.SHEET -> (0.88f + 0.09f * intensity).coerceIn(0.88f, 0.97f)
                 GlassTier.CARD -> (0.68f + 0.24f * intensity).coerceIn(0.65f, 0.94f)
-                GlassTier.BAR -> (0.58f + 0.30f * intensity).coerceIn(0.54f, 0.90f)
+                GlassTier.BAR -> (0.52f + 0.30f * intensity).coerceIn(0.50f, 0.84f)
             }
             pageTintColor.copy(alpha = alpha)
         }
@@ -166,9 +166,9 @@ fun LiquidGlassSurface(
                 GlassTier.MENU -> (0.86f + 0.10f * intensity).coerceIn(0.86f, 0.96f)
                 GlassTier.SHEET -> (0.90f + 0.07f * intensity).coerceIn(0.90f, 0.97f)
                 GlassTier.CARD -> (0.68f + 0.22f * intensity).coerceIn(0.66f, 0.92f)
-                GlassTier.BAR -> (0.58f + 0.30f * intensity).coerceIn(0.54f, 0.90f)
+                GlassTier.BAR -> (0.54f + 0.28f * intensity).coerceIn(0.52f, 0.84f)
             }
-            if (tintIsDark) Color(0xFF111622).copy(alpha = alpha) else Color(0xFFF5F8FE).copy(alpha = alpha)
+            if (tintIsDark) Color(0xFF131823).copy(alpha = alpha) else Color(0xFFF6F9FE).copy(alpha = alpha)
         }
     }
 
@@ -202,18 +202,20 @@ fun LiquidGlassSurface(
     val bottomRim = if (tintIsDark) Color(0x32FFFFFF) else Color(0x340F1522)
     val outerHairline = if (tintIsDark) Color(0x66000000) else Color(0x260F1522)
 
-    val rimBrush = if (borderHighlightColor != null) {
-        Brush.linearGradient(
-            colors = listOf(
-                borderHighlightColor.copy(alpha = 0.95f),
-                borderHighlightColor.copy(alpha = 0.45f),
-                borderHighlightColor.copy(alpha = 0.72f),
-            ),
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(topRim, midRim, bottomRim),
-        )
+    val rimBrush = remember(borderHighlightColor, topRim, midRim, bottomRim) {
+        if (borderHighlightColor != null) {
+            Brush.linearGradient(
+                colors = listOf(
+                    borderHighlightColor.copy(alpha = 0.92f),
+                    borderHighlightColor.copy(alpha = 0.42f),
+                    borderHighlightColor.copy(alpha = 0.68f),
+                ),
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(topRim, midRim, bottomRim),
+            )
+        }
     }
 
     val agslShader = remember {
