@@ -2,8 +2,8 @@ package com.example.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
@@ -35,18 +36,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.DownloadEntity
+import com.example.ui.theme.NoiruseMotion
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.DownloadHelper
+import com.example.util.DownloadLiveProgress
+import com.example.util.SegmentedDownloadEngine
 
 @Composable
 fun DownloadsSheet(
@@ -56,33 +62,42 @@ fun DownloadsSheet(
     onClearAll: () -> Unit,
     onDismiss: () -> Unit,
     progressBytes: Map<String, Pair<Long, Long>> = emptyMap(),
+    liveProgressMap: Map<String, DownloadLiveProgress> = emptyMap(),
     onPause: (String) -> Unit = {},
     onResume: (DownloadEntity) -> Unit = {},
+    onCancel: (DownloadEntity) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val glass = NoiruseThemeTokens.glass
     val context = LocalContext.current
 
-    Box(
-        modifier = modifier
-            .background(glass.glassScrim)
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    DraggableGlassSheetScrim(
+        onDismiss = onDismiss,
+        modifier = modifier,
+    ) { dragModifier ->
         LiquidGlassSurface(
-            modifier = Modifier
+            modifier = dragModifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .heightIn(max = 560.dp)
+                .heightIn(max = 580.dp)
                 .navigationBarsPadding()
                 .padding(14.dp)
-                .clickable(enabled = false, onClick = {})
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                )
                 .testTag("downloads_sheet"),
             shape = RoundedCornerShape(30.dp),
             strong = true,
             elevation = 20.dp,
         ) {
-            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+                SheetGrabHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 8.dp),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -172,41 +187,60 @@ fun DownloadsSheet(
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(downloads, key = { it.id }) { item ->
-                            val statusIcon = when (item.status) {
+                            val live = liveProgressMap[item.id]
+                            val effectiveStatus = live?.status ?: item.status
+                            val statusIcon = when (effectiveStatus) {
                                 DownloadEntity.STATUS_COMPLETED -> Icons.Rounded.DownloadDone
-                                DownloadEntity.STATUS_FAILED -> Icons.Rounded.ErrorOutline
-                                DownloadEntity.STATUS_PAUSED -> Icons.Rounded.Pause
+                                DownloadEntity.STATUS_FAILED,
+                                SegmentedDownloadEngine.STATUS_CANCELLED,
+                                -> Icons.Rounded.ErrorOutline
+                                DownloadEntity.STATUS_PAUSED,
+                                SegmentedDownloadEngine.STATUS_WAITING_NETWORK,
+                                -> Icons.Rounded.Pause
                                 else -> Icons.Rounded.Download
                             }
-                            val statusLabel = when (item.status) {
+                            val statusLabel = when (effectiveStatus) {
                                 DownloadEntity.STATUS_COMPLETED -> stringResource(R.string.download_status_completed)
                                 DownloadEntity.STATUS_FAILED -> stringResource(R.string.download_status_failed)
                                 DownloadEntity.STATUS_PAUSED -> stringResource(R.string.download_status_paused)
+                                SegmentedDownloadEngine.STATUS_WAITING_NETWORK -> stringResource(R.string.download_status_waiting_network)
+                                SegmentedDownloadEngine.STATUS_CANCELLED -> stringResource(R.string.download_status_cancelled)
                                 else -> stringResource(R.string.download_status_running)
                             }
                             val livePair = progressBytes[item.id]
-                            val downloadedBytes = livePair?.first ?: item.sizeBytes
-                            val totalBytes = livePair?.second ?: item.sizeBytes
-                            val sizeLabel = when {
-                                livePair != null && totalBytes > 0L ->
-                                    " · ${DownloadHelper.formatBytes(downloadedBytes)} / ${DownloadHelper.formatBytes(totalBytes)}"
-                                downloadedBytes > 0L ->
-                                    " · ${DownloadHelper.formatBytes(downloadedBytes)}"
+                            val downloadedBytes = live?.downloadedBytes ?: livePair?.first ?: item.sizeBytes
+                            val totalBytes = live?.totalBytes ?: livePair?.second ?: -1L
+                            val isActive = effectiveStatus == DownloadEntity.STATUS_RUNNING ||
+                                effectiveStatus == SegmentedDownloadEngine.STATUS_WAITING_NETWORK
+                            val isPaused = effectiveStatus == DownloadEntity.STATUS_PAUSED
+
+                            val detailText = when {
+                                live != null && (isActive || isPaused) -> {
+                                    SegmentedDownloadEngine.formatProgressDetail(live)
+                                }
+                                livePair != null && totalBytes > 0L -> {
+                                    val pct = ((downloadedBytes * 100L) / totalBytes).coerceIn(0L, 100L)
+                                    "$pct% · ${DownloadHelper.formatBytes(downloadedBytes)} / ${DownloadHelper.formatBytes(totalBytes)}"
+                                }
+                                downloadedBytes > 0L -> DownloadHelper.formatBytes(downloadedBytes)
                                 else -> ""
                             }
-                            val fraction = if (totalBytes > 0L && (item.status == DownloadEntity.STATUS_RUNNING || item.status == DownloadEntity.STATUS_PAUSED)) {
-                                (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                null
+                            // Only show determinate progress when total size is genuinely known — never fake %
+                            val fraction: Float? = when {
+                                live != null && (isActive || isPaused) -> live.progressFraction
+                                totalBytes > 0L && (isActive || isPaused) ->
+                                    (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                                else -> null
                             }
 
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .animateItem(placementSpec = NoiruseMotion.placementSpring())
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(glass.glassFillInput)
                                     .clickable {
-                                        if (item.status == DownloadEntity.STATUS_COMPLETED) {
+                                        if (effectiveStatus == DownloadEntity.STATUS_COMPLETED) {
                                             DownloadHelper.openDownloadedFile(context, item)
                                         }
                                     }
@@ -220,7 +254,7 @@ fun DownloadsSheet(
                                     Icon(
                                         imageVector = statusIcon,
                                         contentDescription = statusLabel,
-                                        tint = if (item.status == DownloadEntity.STATUS_FAILED) {
+                                        tint = if (effectiveStatus == DownloadEntity.STATUS_FAILED) {
                                             MaterialTheme.colorScheme.error
                                         } else {
                                             MaterialTheme.colorScheme.primary
@@ -229,22 +263,40 @@ fun DownloadsSheet(
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = item.fileName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            if (live != null && live.segmentCount > 1 && (isActive || isPaused)) {
+                                                Text(
+                                                    text = stringResource(R.string.download_parts_badge, live.segmentCount),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                                )
+                                            }
+                                        }
                                         Text(
-                                            text = item.fileName,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = statusLabel + sizeLabel,
+                                            text = if (detailText.isNotBlank()) "$statusLabel · $detailText" else statusLabel,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.testTag("download_detail_${item.id}"),
                                         )
                                     }
-                                    if (item.status == DownloadEntity.STATUS_RUNNING) {
+                                    if (isActive) {
                                         IconButton(
                                             onClick = { onPause(item.id) },
                                             modifier = Modifier.testTag("download_pause_${item.id}"),
@@ -255,7 +307,17 @@ fun DownloadsSheet(
                                                 tint = MaterialTheme.colorScheme.primary,
                                             )
                                         }
-                                    } else if (item.status == DownloadEntity.STATUS_PAUSED) {
+                                        IconButton(
+                                            onClick = { onCancel(item) },
+                                            modifier = Modifier.testTag("download_cancel_${item.id}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Cancel,
+                                                contentDescription = stringResource(R.string.download_cancel),
+                                                tint = MaterialTheme.colorScheme.error,
+                                            )
+                                        }
+                                    } else if (isPaused) {
                                         IconButton(
                                             onClick = { onResume(item) },
                                             modifier = Modifier.testTag("download_resume_${item.id}"),
@@ -264,6 +326,16 @@ fun DownloadsSheet(
                                                 imageVector = Icons.Rounded.PlayArrow,
                                                 contentDescription = stringResource(R.string.download_resume),
                                                 tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onCancel(item) },
+                                            modifier = Modifier.testTag("download_cancel_${item.id}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Cancel,
+                                                contentDescription = stringResource(R.string.download_cancel),
+                                                tint = MaterialTheme.colorScheme.error,
                                             )
                                         }
                                     }
@@ -278,14 +350,25 @@ fun DownloadsSheet(
                                         )
                                     }
                                 }
-                                if (fraction != null) {
-                                    LinearProgressIndicator(
-                                        progress = { fraction },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(end = 8.dp, top = 6.dp)
-                                            .clip(RoundedCornerShape(4.dp)),
-                                    )
+                                if (isActive || isPaused) {
+                                    if (fraction != null) {
+                                        LinearProgressIndicator(
+                                            progress = { fraction },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(end = 8.dp, top = 6.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .testTag("download_progress_determinate_${item.id}"),
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(end = 8.dp, top = 6.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .testTag("download_progress_indeterminate_${item.id}"),
+                                        )
+                                    }
                                 }
                             }
                         }

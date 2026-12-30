@@ -1,7 +1,9 @@
 package com.example.ui.theme
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -9,10 +11,20 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.data.BrowserGeneralSettings
 import com.example.data.ThemeMode
+
+@Immutable
+data class NoiruseGlassConfig(
+    /** 0f = Ultra Clear, 1f = Fully Tinted */
+    val intensity: Float = BrowserGeneralSettings.DEFAULT_LIQUID_GLASS_INTENSITY,
+    val reduceTransparency: Boolean = false,
+    val increaseContrast: Boolean = false,
+)
 
 @Immutable
 data class NoiruseGlassColors(
@@ -38,18 +50,19 @@ data class NoiruseGlassColors(
 
 private val DarkGlassColors = NoiruseGlassColors(
     isDark = true,
-    glassFill = Color(0xCC161C28),
-    glassFillStrong = Color(0xE6151B27),
-    glassFillInput = Color(0x30FFFFFF),
-    glassBorderTop = Color(0x47FFFFFF),
-    glassBorderBottom = Color(0x14FFFFFF),
-    glassInnerSheen = Color(0x1AFFFFFF),
-    glassDivider = Color(0x1EFFFFFF),
-    glassScrim = Color(0x9E06080D),
-    glassShadow = Color(0x66000000),
+    // Genuine translucent tint (~26-34% dark slate), never solid flat grey
+    glassFill = Color(0x47141A26),
+    glassFillStrong = Color(0x9E141A26),
+    glassFillInput = Color(0x28FFFFFF),
+    glassBorderTop = Color(0x66FFFFFF),
+    glassBorderBottom = Color(0x1CFFFFFF),
+    glassInnerSheen = Color(0x26FFFFFF),
+    glassDivider = Color(0x22FFFFFF),
+    glassScrim = Color(0x8A05070B),
+    glassShadow = Color(0x5A000000),
     tabCardPlaceholder = Color(0xFF151C28),
-    iconPrimary = Color(0xFFF3F6FC),
-    iconDisabled = Color(0x4D9AA6BA),
+    iconPrimary = Color(0xFFF5F7FC),
+    iconDisabled = Color(0x5C9AA6BA),
     secureTint = NoiruseSecureGreenDark,
     warningTint = NoiruseWarningAmberDark,
     dangerTint = NoiruseDangerRedDark,
@@ -59,26 +72,28 @@ private val DarkGlassColors = NoiruseGlassColors(
 
 private val LightGlassColors = NoiruseGlassColors(
     isDark = false,
-    glassFill = Color(0xD8F8FAFF),
-    glassFillStrong = Color(0xF0FFFFFF),
-    glassFillInput = Color(0x140F1522),
-    glassBorderTop = Color(0xE6FFFFFF),
-    glassBorderBottom = Color(0x220F1522),
-    glassInnerSheen = Color(0x80FFFFFF),
-    glassDivider = Color(0x1A0F1522),
-    glassScrim = Color(0x80DCE4F2),
-    glassShadow = Color(0x260F172A),
+    // Genuine translucent frosted glass (~22-30% bright white tint), never solid opaque white
+    glassFill = Color(0x3DFFFFFF),
+    glassFillStrong = Color(0x8CF4F7FD),
+    glassFillInput = Color(0x180F1522),
+    glassBorderTop = Color(0xEBFFFFFF),
+    glassBorderBottom = Color(0x2B0F1522),
+    glassInnerSheen = Color(0x6EFFFFFF),
+    glassDivider = Color(0x1F0F1522),
+    glassScrim = Color(0x66121A2A),
+    glassShadow = Color(0x280F172A),
     tabCardPlaceholder = Color(0xFFEAF0F9),
     iconPrimary = Color(0xFF0F1522),
-    iconDisabled = Color(0x4D5D6A7F),
+    iconDisabled = Color(0x5248566C),
     secureTint = NoiruseSecureGreenLight,
     warningTint = NoiruseWarningAmberLight,
     dangerTint = NoiruseDangerRedLight,
     accentSoft = NoiruseAzureSoftLight,
-    progressTrack = Color(0x1A0F1522),
+    progressTrack = Color(0x1C0F1522),
 )
 
 val LocalNoiruseGlassColors = staticCompositionLocalOf { DarkGlassColors }
+val LocalNoiruseGlassConfig = staticCompositionLocalOf { NoiruseGlassConfig() }
 
 private val NoiruseDarkScheme = darkColorScheme(
     primary = NoiruseAzureBright,
@@ -124,8 +139,30 @@ private val NoiruseShapes = Shapes(
 )
 
 @Composable
+private fun animatedColorScheme(target: ColorScheme): ColorScheme {
+    val spec = NoiruseMotion.sharedSpring<Color>()
+    val primary by animateColorAsState(target.primary, spec, label = "schemePrimary")
+    val background by animateColorAsState(target.background, spec, label = "schemeBackground")
+    val onBackground by animateColorAsState(target.onBackground, spec, label = "schemeOnBackground")
+    val surface by animateColorAsState(target.surface, spec, label = "schemeSurface")
+    val onSurface by animateColorAsState(target.onSurface, spec, label = "schemeOnSurface")
+    val surfaceVariant by animateColorAsState(target.surfaceVariant, spec, label = "schemeSurfaceVariant")
+    val onSurfaceVariant by animateColorAsState(target.onSurfaceVariant, spec, label = "schemeOnSurfaceVariant")
+    return target.copy(
+        primary = primary,
+        background = background,
+        onBackground = onBackground,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = onSurfaceVariant,
+    )
+}
+
+@Composable
 fun NoiruseTheme(
     themeMode: ThemeMode = ThemeMode.AUTO,
+    glassConfig: NoiruseGlassConfig = NoiruseGlassConfig(),
     content: @Composable () -> Unit,
 ) {
     val isDark = when (themeMode) {
@@ -133,10 +170,24 @@ fun NoiruseTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val colorScheme = if (isDark) NoiruseDarkScheme else NoiruseLightScheme
-    val glassColors = if (isDark) DarkGlassColors else LightGlassColors
+    val rawScheme = if (isDark) NoiruseDarkScheme else NoiruseLightScheme
+    val colorScheme = animatedColorScheme(rawScheme)
+    val baseGlass = if (isDark) DarkGlassColors else LightGlassColors
+    val adjustedGlass = if (glassConfig.increaseContrast) {
+        baseGlass.copy(
+            glassBorderTop = if (isDark) Color(0x99FFFFFF) else Color(0xFFFFFFFF),
+            glassBorderBottom = if (isDark) Color(0x4DFFFFFF) else Color(0x660F1522),
+            glassDivider = if (isDark) Color(0x44FFFFFF) else Color(0x440F1522),
+            iconPrimary = if (isDark) Color.White else Color.Black,
+        )
+    } else {
+        baseGlass
+    }
 
-    CompositionLocalProvider(LocalNoiruseGlassColors provides glassColors) {
+    CompositionLocalProvider(
+        LocalNoiruseGlassColors provides adjustedGlass,
+        LocalNoiruseGlassConfig provides glassConfig,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = NoiruseTypography,
@@ -149,4 +200,6 @@ fun NoiruseTheme(
 object NoiruseThemeTokens {
     val glass: NoiruseGlassColors
         @Composable get() = LocalNoiruseGlassColors.current
+    val glassConfig: NoiruseGlassConfig
+        @Composable get() = LocalNoiruseGlassConfig.current
 }

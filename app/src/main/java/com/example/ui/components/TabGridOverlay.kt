@@ -83,6 +83,7 @@ import coil.request.ImageRequest
 import com.example.R
 import com.example.data.TabEntity
 import com.example.data.TabGroupEntity
+import com.example.ui.theme.NoiruseMotion
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.UrlResolver
 import kotlinx.coroutines.launch
@@ -124,15 +125,15 @@ fun TabGridOverlay(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(spring(dampingRatio = 0.90f, stiffness = 380f)) +
+        enter = fadeIn(NoiruseMotion.sharedSpring()) +
             scaleIn(
                 initialScale = 1.08f,
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = 380f),
+                animationSpec = NoiruseMotion.sharedSpring(),
             ),
-        exit = fadeOut(spring(stiffness = 440f)) +
+        exit = fadeOut(NoiruseMotion.exitSpring()) +
             scaleOut(
-                targetScale = 1.06f,
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+                targetScale = 1.05f,
+                animationSpec = NoiruseMotion.exitSpring(),
             ),
         modifier = modifier.fillMaxSize(),
     ) {
@@ -433,6 +434,9 @@ fun TabGridOverlay(
                                     onMoveToGroup = { targetGroupId ->
                                         onMoveTabToGroup(tab.id, targetGroupId)
                                     },
+                                    modifier = Modifier.animateItem(
+                                        placementSpec = NoiruseMotion.placementSpring(),
+                                    ),
                                 )
                             }
                         }
@@ -674,6 +678,7 @@ private fun TabPreviewCard(
     onClose: () -> Unit,
     onTogglePin: () -> Unit,
     onMoveToGroup: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val glass = NoiruseThemeTokens.glass
     val titleText = when {
@@ -694,7 +699,7 @@ private fun TabPreviewCard(
     val progress = (abs(offsetX.value) / dismissThresholdPx).coerceIn(0f, 1f)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .offset { IntOffset(offsetX.value.roundToInt(), 0) }
             .graphicsLayer {

@@ -94,25 +94,35 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
 
-            val sampledArgb = uiState.sampledPageColorArgb
-            val pageIsDark = sampledArgb?.let { androidx.core.graphics.ColorUtils.calculateLuminance(it) < 0.45 }
-            val effectiveDark = if (uiState.isOnStartPage || uiState.isTabGridOpen || pageIsDark == null) isDark else pageIsDark
+            val topArgb = uiState.sampledTopColorArgb ?: uiState.sampledPageColorArgb
+            val bottomArgb = uiState.sampledBottomColorArgb ?: topArgb
+            val topIsDark = topArgb?.let { androidx.core.graphics.ColorUtils.calculateLuminance(it) < 0.48 }
+            val bottomIsDark = bottomArgb?.let { androidx.core.graphics.ColorUtils.calculateLuminance(it) < 0.48 }
+            val effectiveTopDark = if (uiState.isOnStartPage || uiState.isTabGridOpen || topIsDark == null) isDark else topIsDark
+            val effectiveBottomDark = if (uiState.isOnStartPage || uiState.isTabGridOpen || bottomIsDark == null) isDark else bottomIsDark
 
-            LaunchedEffect(effectiveDark, sampledArgb, uiState.isOnStartPage) {
-                val topScrim = if (!uiState.isOnStartPage && !uiState.isTabGridOpen && sampledArgb != null) {
-                    sampledArgb
+            LaunchedEffect(effectiveTopDark, effectiveBottomDark, uiState.isOnStartPage, uiState.isTabGridOpen) {
+                val statusStyle = if (effectiveTopDark) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
                 } else {
-                    Color.TRANSPARENT
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 }
-                val barStyle = if (effectiveDark) {
-                    SystemBarStyle.dark(topScrim)
+                val navStyle = if (effectiveBottomDark) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
                 } else {
-                    SystemBarStyle.light(topScrim, Color.TRANSPARENT)
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 }
-                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+                enableEdgeToEdge(statusBarStyle = statusStyle, navigationBarStyle = navStyle)
             }
 
-            NoiruseTheme(themeMode = uiState.themeMode) {
+            NoiruseTheme(
+                themeMode = uiState.themeMode,
+                glassConfig = com.example.ui.theme.NoiruseGlassConfig(
+                    intensity = uiState.generalSettings.liquidGlassIntensity,
+                    reduceTransparency = uiState.generalSettings.reduceTransparency,
+                    increaseContrast = uiState.generalSettings.increaseContrast,
+                ),
+            ) {
                 BrowserScreen(viewModel = viewModel)
             }
         }

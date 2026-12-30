@@ -14,35 +14,35 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,22 +54,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -114,13 +113,14 @@ import com.example.ui.components.TopStatusPill
 import com.example.ui.components.TranslateSheet
 import com.example.ui.components.UndoTabClosedBanner
 import com.example.ui.components.WebErrorOverlay
+import androidx.compose.foundation.layout.statusBars
+import com.example.data.ThemeMode
+import com.example.ui.theme.NoiruseMotion
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.PrivateLockHelper
 import com.example.util.ShareHelper
 import com.example.util.UrlResolver
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @Composable
 fun BrowserScreen(
@@ -217,11 +217,59 @@ fun BrowserScreen(
         uiState.pendingSitePermission != null ||
         uiState.linkPreview != null
 
-    val pageTintColor = if (!uiState.isOnStartPage) {
-        uiState.sampledPageColorArgb?.let { Color(it) }
+    val density = LocalDensity.current
+    val isImeOpen = WindowInsets.ime.getBottom(density) > 0
+    val hideBarForPageInput = isImeOpen && !uiState.isAddressEditing && !uiState.isOnStartPage
+
+    val topPageColorRaw = if (!uiState.isOnStartPage) {
+        (uiState.sampledTopColorArgb ?: uiState.sampledPageColorArgb)?.let { Color(it) }
     } else {
         null
     }
+    val bottomPageColorRaw = if (!uiState.isOnStartPage) {
+        (uiState.sampledBottomColorArgb ?: uiState.sampledTopColorArgb ?: uiState.sampledPageColorArgb)
+            ?.let { Color(it) }
+    } else {
+        null
+    }
+    val topPageColor by animateColorAsState(
+        targetValue = topPageColorRaw ?: MaterialTheme.colorScheme.background,
+        animationSpec = NoiruseMotion.sharedSpring(),
+        label = "topPageColor",
+    )
+    val bottomPageColor by animateColorAsState(
+        targetValue = bottomPageColorRaw ?: MaterialTheme.colorScheme.background,
+        animationSpec = NoiruseMotion.sharedSpring(),
+        label = "bottomPageColor",
+    )
+    val pageTintColor = bottomPageColorRaw
+
+    // Reserved bottom height inside the actual WebView container so fixed-bottom web toolbars
+    // (like aistudio.google.com, YouTube, etc.) stay completely visible above the floating bar.
+    val showBottomBar = !uiState.isTabGridOpen &&
+        !uiState.isRestoring &&
+        !isPrivateLocked &&
+        !uiState.isHideModeActive &&
+        !uiState.isToolbarManuallyHidden &&
+        !hideBarForPageInput
+
+    val targetWebViewBottomBarInset = when {
+        uiState.isOnStartPage -> 0.dp
+        hideBarForPageInput -> 0.dp
+        uiState.isToolbarManuallyHidden -> 0.dp
+        uiState.isBarCompact -> 62.dp
+        else -> 72.dp
+    }
+    val animatedWebViewBottomInset by animateDpAsState(
+        targetValue = targetWebViewBottomBarInset,
+        animationSpec = NoiruseMotion.dpSpring(),
+        label = "webViewBottomInset",
+    )
+    val topScrollGlassAlpha by animateFloatAsState(
+        targetValue = if (!uiState.isOnStartPage && uiState.activePageScrollY > 24) 1f else 0f,
+        animationSpec = NoiruseMotion.floatSpring(),
+        label = "topScrollGlassAlpha",
+    )
 
     // Handle system Back cleanly in priority order
     val hasBackAction = anyOverlayOpen || uiState.canGoBack
@@ -261,15 +309,15 @@ fun BrowserScreen(
         }
     }
 
-    // Smooth app-launch zoom (~0.3s spring)
-    val launchScale = remember { Animatable(0.94f) }
+    // Smooth app-launch zoom (~0.3s shared spring)
+    val launchScale = remember { Animatable(0.95f) }
     val launchAlpha = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         launch {
-            launchScale.animateTo(1f, spring(dampingRatio = 0.80f, stiffness = 360f))
+            launchScale.animateTo(1f, NoiruseMotion.sharedSpring())
         }
         launch {
-            launchAlpha.animateTo(1f, spring(stiffness = 420f))
+            launchAlpha.animateTo(1f, NoiruseMotion.sharedSpring())
         }
     }
 
@@ -289,7 +337,7 @@ fun BrowserScreen(
                 scaleY = launchScale.value
                 alpha = launchAlpha.value
             }
-            .background(MaterialTheme.colorScheme.background),
+            .background(bottomPageColor),
     ) {
         val error = uiState.pageError
         when {
@@ -318,6 +366,7 @@ fun BrowserScreen(
                     showFrequentlyVisited = uiState.showFrequentlyVisited,
                     favorites = uiState.favoritesForActiveProfile,
                     frequentlyVisited = uiState.frequentlyVisited,
+                    totalTrackersBlocked = uiState.totalTrackersBlocked,
                     onSelectThemeMode = viewModel::setThemeMode,
                     onFocusSearch = viewModel::startAddressEditing,
                     onOpenUrl = viewModel::openUrlFromLibrary,
@@ -345,21 +394,61 @@ fun BrowserScreen(
             }
 
             else -> {
-                PullToRefreshWebContainer(
-                    tabId = activeTab.id,
-                    isRefreshing = uiState.isRefreshing,
-                    isAtTop = { viewModel.webViewManager.isAtTop(activeTab.id) },
-                    enabled = !anyOverlayOpen,
-                    onRefresh = viewModel::pullToRefresh,
+                // Edge-to-edge top status bar color band matching the webpage top color (no white strip)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .background(topPageColor),
+                )
+
+                // Resize the actual WebView container cleanly above the floating bottom bar & IME
+                // so fixed-bottom website controls are never hidden behind the bar or keyboard.
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .statusBarsPadding(),
+                        .statusBarsPadding()
+                        .then(
+                            if (hideBarForPageInput) {
+                                Modifier.imePadding()
+                            } else {
+                                Modifier
+                                    .navigationBarsPadding()
+                                    .padding(bottom = animatedWebViewBottomInset)
+                            },
+                        ),
                 ) {
                     ActiveWebViewHost(
                         tab = activeTab,
                         webViewVersion = uiState.webViewVersion,
                         viewModel = viewModel,
                         modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                // Uniform translucent glass top bar fades in smoothly when scrolled under status bar
+                if (topScrollGlassAlpha > 0.01f) {
+                    val isDarkTop = topPageColor.luminance() < 0.45f
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsTopHeight(WindowInsets.statusBars)
+                            .graphicsLayer { alpha = topScrollGlassAlpha }
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = if (isDarkTop) {
+                                        listOf(
+                                            topPageColor.copy(alpha = 0.88f),
+                                            topPageColor.copy(alpha = 0.56f),
+                                        )
+                                    } else {
+                                        listOf(
+                                            topPageColor.copy(alpha = 0.90f),
+                                            topPageColor.copy(alpha = 0.60f),
+                                        )
+                                    },
+                                ),
+                            ),
                     )
                 }
 
@@ -470,7 +559,12 @@ fun BrowserScreen(
         }
 
         // Single floating iOS-26-Safari-style Liquid Glass bottom bar
-        if (!uiState.isTabGridOpen && !uiState.isRestoring && !isPrivateLocked && !uiState.isHideModeActive) {
+        AnimatedVisibility(
+            visible = showBottomBar,
+            enter = fadeIn(NoiruseMotion.sharedSpring()),
+            exit = fadeOut(NoiruseMotion.exitSpring()),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
             FloatingBottomBar(
                 uiState = uiState,
                 onAddressBarTap = viewModel::startAddressEditing,
@@ -484,8 +578,57 @@ fun BrowserScreen(
                 onOpenQuickPageMenu = viewModel::openQuickPageMenu,
                 onOpenMoreMenu = viewModel::openMoreMenu,
                 onSwitchTab = viewModel::switchAdjacentTab,
-                modifier = Modifier.align(Alignment.BottomCenter),
             )
+        }
+
+        // Subtle easy-to-tap restore pill when the user chooses "Hide Toolbar"
+        AnimatedVisibility(
+            visible = uiState.isToolbarManuallyHidden &&
+                !uiState.isOnStartPage &&
+                !uiState.isTabGridOpen &&
+                !isPrivateLocked &&
+                !uiState.isHideModeActive &&
+                !hideBarForPageInput,
+            enter = fadeIn(NoiruseMotion.sharedSpring()),
+            exit = fadeOut(NoiruseMotion.exitSpring()),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 8.dp),
+        ) {
+            val fg = if (bottomPageColor.luminance() < 0.45f) Color.White else Color(0xFF10131A)
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(50),
+                pageTintColor = pageTintColor,
+                elevation = 10.dp,
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(role = Role.Button, onClick = viewModel::showToolbarManually)
+                    .testTag("restore_toolbar_pill"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.toolbar_restore_desc),
+                        tint = fg,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = UrlResolver.displayHost(activeTab?.url.orEmpty())
+                            .ifBlank { stringResource(R.string.toolbar_restore_desc) },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = fg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
 
         // Floating control bar while user is tapping distracting elements to hide
@@ -608,6 +751,17 @@ fun BrowserScreen(
             onOpenBookmarks = { viewModel.openLibrarySheet(LibraryTab.BOOKMARKS) },
             onOpenAllTabs = viewModel::openTabGrid,
             onDismiss = viewModel::closeMoreMenu,
+            themeMode = uiState.themeMode,
+            onOpenPrivacyReport = viewModel::openPrivacyReport,
+            onOpenSettings = viewModel::openSettingsSheet,
+            onCycleThemeMode = {
+                val next = when (uiState.themeMode) {
+                    ThemeMode.AUTO -> ThemeMode.LIGHT
+                    ThemeMode.LIGHT -> ThemeMode.DARK
+                    ThemeMode.DARK -> ThemeMode.AUTO
+                }
+                viewModel.setThemeMode(next)
+            },
         )
 
         // Compact quick page-menu panel morphing above the address capsule
@@ -979,8 +1133,10 @@ fun BrowserScreen(
                 onClearAll = viewModel::clearDownloadRecords,
                 onDismiss = viewModel::closeDownloadsSheet,
                 progressBytes = uiState.downloadProgressBytes,
+                liveProgressMap = uiState.downloadLiveProgress,
                 onPause = viewModel::pauseDownload,
                 onResume = viewModel::resumeDownload,
+                onCancel = viewModel::cancelDownload,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -1047,6 +1203,9 @@ fun BrowserScreen(
                 onOpenSitePermissions = viewModel::openSitePermissions,
                 onOpenClearData = viewModel::openClearDataSheet,
                 onDismiss = viewModel::closeSettingsSheet,
+                onSetLiquidGlassIntensity = viewModel::setLiquidGlassIntensity,
+                onToggleReduceTransparency = viewModel::setReduceTransparency,
+                onToggleIncreaseContrast = viewModel::setIncreaseContrast,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -1079,142 +1238,6 @@ fun BrowserScreen(
                     bottom = if (uiState.isTabGridOpen) 80.dp else 132.dp,
                 ),
         )
-    }
-}
-
-@Composable
-private fun PullToRefreshWebContainer(
-    tabId: String,
-    isRefreshing: Boolean,
-    isAtTop: () -> Boolean,
-    enabled: Boolean,
-    onRefresh: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val density = LocalDensity.current
-    val haptics = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val triggerPx = with(density) { 80.dp.toPx() }
-    val maxPullPx = with(density) { 124.dp.toPx() }
-    val edgeGuardPx = with(density) { 26.dp.toPx() }
-
-    val pullOffset = remember { Animatable(0f) }
-    var armed by remember { mutableStateOf(false) }
-
-    Box(
-        modifier = modifier.pointerInput(tabId, enabled, isRefreshing) {
-            if (!enabled) return@pointerInput
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                // Skip pulls starting in the left/right edge swipe zones
-                if (down.position.x < edgeGuardPx || down.position.x > size.width - edgeGuardPx) {
-                    return@awaitEachGesture
-                }
-                if (isRefreshing || !isAtTop()) {
-                    return@awaitEachGesture
-                }
-
-                val startX = down.position.x
-                val startY = down.position.y
-                var isPulling = false
-                var currentPull = 0f
-
-                while (true) {
-                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) break
-
-                    val dx = change.position.x - startX
-                    val dy = change.position.y - startY
-
-                    if (!isPulling) {
-                        if (dy < -12f || abs(dx) > 18f) {
-                            break
-                        }
-                        if (dy > 16f && abs(dy) > abs(dx) * 1.4f && isAtTop()) {
-                            isPulling = true
-                        }
-                    }
-
-                    if (isPulling) {
-                        currentPull = ((dy - 16f) * 0.48f).coerceIn(0f, maxPullPx)
-                        if (currentPull > 0f) {
-                            change.consume()
-                        }
-                        val nowArmed = currentPull >= triggerPx
-                        if (nowArmed && !armed) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        armed = nowArmed
-                        scope.launch { pullOffset.snapTo(currentPull) }
-                    }
-                }
-
-                val shouldRefresh = isPulling && currentPull >= triggerPx
-                armed = false
-                scope.launch {
-                    pullOffset.animateTo(
-                        0f,
-                        spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
-                    )
-                }
-                if (shouldRefresh) {
-                    onRefresh()
-                }
-            }
-        },
-    ) {
-        content()
-
-        val showIndicator = isRefreshing || pullOffset.value > 6f
-        if (showIndicator) {
-            val progress = if (isRefreshing) 1f else (pullOffset.value / triggerPx).coerceIn(0f, 1f)
-            val indicatorOffsetY = if (isRefreshing) {
-                with(density) { 18.dp.roundToPx() }
-            } else {
-                (pullOffset.value * 0.65f).roundToInt() - with(density) { 12.dp.roundToPx() }
-            }
-            LiquidGlassSurface(
-                shape = CircleShape,
-                strong = true,
-                elevation = 12.dp,
-                borderHighlightColor = if (armed || isRefreshing) MaterialTheme.colorScheme.primary else null,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset { IntOffset(0, indicatorOffsetY.coerceAtLeast(12)) }
-                    .size(44.dp)
-                    .graphicsLayer {
-                        alpha = progress.coerceIn(0.2f, 1f)
-                        scaleX = 0.72f + 0.28f * progress
-                        scaleY = 0.72f + 0.28f * progress
-                    }
-                    .testTag("pull_to_refresh_indicator"),
-            ) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (isRefreshing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.5.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(R.string.pull_to_refresh),
-                            tint = if (armed) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            modifier = Modifier
-                                .size(22.dp)
-                                .graphicsLayer { rotationZ = progress * 240f },
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 

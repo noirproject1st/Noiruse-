@@ -112,22 +112,88 @@ object DownloadHelper {
     }
 
     fun openDownloadedFile(context: Context, item: DownloadEntity): Boolean {
+        val intent = buildOpenFileIntent(
+            context = context,
+            localUri = item.localUri,
+            fileName = item.fileName,
+            mimeType = item.mimeType,
+        )
+        if (intent != null) {
+            return runCatching {
+                context.startActivity(intent)
+                true
+            }.getOrDefault(false)
+        }
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
         val contentUri = if (manager != null && item.systemDownloadId >= 0L) {
             runCatching { manager.getUriForDownloadedFile(item.systemDownloadId) }.getOrNull()
         } else {
             null
-        } ?: item.localUri.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
-        ?: return openDownloadsApp(context)
+        } ?: return openDownloadsApp(context)
 
         return runCatching {
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(contentUri, item.mimeType.ifBlank { "*/*" })
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, resolveMimeType(item.fileName, item.mimeType))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(intent)
+            context.startActivity(viewIntent)
             true
         }.getOrDefault(false)
+    }
+
+    fun resolveMimeType(fileName: String, rawMime: String?): String {
+        val trimmed = rawMime?.trim().orEmpty()
+        if (fileName.endsWith(".apk", ignoreCase = true)) {
+            return "application/vnd.android.package-archive"
+        }
+        if (trimmed.isNotBlank() && trimmed != "*/*") return trimmed
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
+        val guessed = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+        return guessed?.takeIf { it.isNotBlank() } ?: "*/*"
+    }
+
+    fun buildOpenFileIntent(
+        context: Context,
+        localUri: String?,
+        fileName: String,
+        mimeType: String?,
+    ): Intent? {
+        if (localUri.isNullOrBlank()) return null
+        val parsed = runCatching { Uri.parse(localUri) }.getOrNull() ?: return null
+        val shareUri = if (parsed.scheme.equals("file", ignoreCase = true)) {
+            val filePath = parsed.path ?: return null
+            val file = java.io.File(filePath)
+            if (!file.exists()) return null
+            runCatching {
+                androidx.core.content.FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    file,
+                )
+            }.getOrNull() ?: return null
+        } else {
+            parsed
+        }
+        return Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(shareUri, resolveMimeType(fileName, mimeType))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun buildOpenFilePendingIntent(
+        context: Context,
+        localUri: String?,
+        fileName: String,
+        mimeType: String?,
+        requestCode: Int,
+    ): android.app.PendingIntent? {
+        val intent = buildOpenFileIntent(context, localUri, fileName, mimeType) ?: return null
+        return android.app.PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     fun openDownloadsApp(context: Context): Boolean {

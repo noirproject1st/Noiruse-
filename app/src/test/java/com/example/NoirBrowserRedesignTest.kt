@@ -13,16 +13,23 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.example.browser.PageToolsScripts
 import com.example.browser.PrivacyBlocker
+import com.example.data.BrowserGeneralSettings
+import com.example.data.BrowserPreferences
 import com.example.data.DownloadEntity
 import com.example.data.HiddenElementEntity
 import com.example.data.NoiruseDatabase
+import com.example.data.SearchEngine
 import com.example.data.TabGroupEntity
 import com.example.data.ThemeMode
 import com.example.ui.components.DownloadsSheet
+import com.example.ui.components.SettingsSheet
 import com.example.ui.components.TabGroupsSheet
 import com.example.ui.theme.NoiruseTheme
 import com.example.util.CustomTabHelper
+import com.example.util.DownloadHelper
+import com.example.util.DownloadLiveProgress
 import com.example.util.MlKitTranslateHelper
+import com.example.util.SegmentedDownloadEngine
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -219,5 +226,173 @@ class NoirBrowserRedesignTest {
         composeRule.onNodeWithTag("download_resume_d2").performClick()
         assertEquals("d1", pausedId)
         assertEquals("d2", resumedId)
+    }
+
+    @Test
+    fun `parseSampledPageColors parses top and bottom JSON colors with fallbacks`() {
+        val both = PageToolsScripts.parseSampledPageColors("""{"top":"#101218","bottom":"rgb(32, 34, 40)"}""")
+        assertEquals(0xFF101218.toInt(), both.topArgb)
+        assertEquals(0xFF202228.toInt(), both.bottomArgb)
+
+        val fallbackOnly = PageToolsScripts.parseSampledPageColors("""{"top":"#0A84FF","bottom":"transparent"}""")
+        assertEquals(0xFF0A84FF.toInt(), fallbackOnly.topArgb)
+        assertEquals(0xFF0A84FF.toInt(), fallbackOnly.bottomArgb)
+
+        val empty = PageToolsScripts.parseSampledPageColors("null")
+        assertNull(empty.topArgb)
+        assertNull(empty.bottomArgb)
+    }
+
+    @Test
+    fun `segmented download planner chooses 1 4 6 or 8 clean contiguous ranges`() {
+        assertEquals(1, SegmentedDownloadEngine.planSegments(-1L, acceptsRanges = true).size)
+        assertEquals(1, SegmentedDownloadEngine.planSegments(500_000L, acceptsRanges = true).size)
+        assertEquals(1, SegmentedDownloadEngine.planSegments(20_000_000L, acceptsRanges = false).size)
+
+        val four = SegmentedDownloadEngine.planSegments(5L * 1024 * 1024, acceptsRanges = true)
+        assertEquals(4, four.size)
+        assertEquals(0L, four.first().first)
+        assertEquals(5L * 1024 * 1024 - 1, four.last().last)
+
+        val six = SegmentedDownloadEngine.planSegments(20L * 1024 * 1024, acceptsRanges = true)
+        assertEquals(6, six.size)
+
+        val eight = SegmentedDownloadEngine.planSegments(80L * 1024 * 1024, acceptsRanges = true)
+        assertEquals(8, eight.size)
+        for (i in 0 until eight.lastIndex) {
+            assertEquals(eight[i].last + 1, eight[i + 1].first)
+        }
+    }
+
+    @Test
+    fun `formatProgressDetail omits fake percentage when total size unknown`() {
+        val known = DownloadLiveProgress(
+            id = "k1",
+            fileName = "app.apk",
+            downloadedBytes = 5L * 1024 * 1024,
+            totalBytes = 10L * 1024 * 1024,
+            speedBytesPerSec = 2L * 1024 * 1024,
+            etaSeconds = 3L,
+            segmentCount = 4,
+            supportsResume = true,
+            status = SegmentedDownloadEngine.STATUS_RUNNING,
+        )
+        val knownText = SegmentedDownloadEngine.formatProgressDetail(known)
+        assertTrue(knownText.contains("50%"))
+        assertTrue(knownText.contains("left"))
+
+        val unknown = known.copy(totalBytes = -1L, etaSeconds = null, segmentCount = 1)
+        assertNull(unknown.progressFraction)
+        val unknownText = SegmentedDownloadEngine.formatProgressDetail(unknown)
+        assertFalse(unknownText.contains("%"))
+    }
+
+    @Test
+    fun `download helper resolves APK mime type properly`() {
+        assertEquals(
+            "application/vnd.android.package-archive",
+            DownloadHelper.resolveMimeType("noiruse-update.apk", "application/octet-stream"),
+        )
+        assertEquals(
+            "application/pdf",
+            DownloadHelper.resolveMimeType("doc.pdf", "application/pdf"),
+        )
+    }
+
+    @Test
+    fun `browser preferences persists liquid glass slider and accessibility toggles`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = BrowserPreferences(context)
+        prefs.setLiquidGlassIntensity(0.72f)
+        prefs.setReduceTransparency(true)
+        prefs.setIncreaseContrast(true)
+
+        val reloaded = BrowserPreferences(context).settings.value
+        assertEquals(0.72f, reloaded.liquidGlassIntensity, 0.001f)
+        assertTrue(reloaded.reduceTransparency)
+        assertTrue(reloaded.increaseContrast)
+
+        // Reset defaults
+        prefs.setLiquidGlassIntensity(BrowserGeneralSettings.DEFAULT_LIQUID_GLASS_INTENSITY)
+        prefs.setReduceTransparency(false)
+        prefs.setIncreaseContrast(false)
+    }
+
+    @Test
+    fun `downloads sheet shows indeterminate bar without fake percentage and triggers cancel`() {
+        var cancelledId: String? = null
+        val item = DownloadEntity(
+            id = "u1",
+            url = "https://example.com/stream.bin",
+            fileName = "stream.bin",
+            sizeBytes = 0L,
+            status = DownloadEntity.STATUS_RUNNING,
+        )
+        val live = DownloadLiveProgress(
+            id = "u1",
+            fileName = "stream.bin",
+            downloadedBytes = 1024L * 1024L,
+            totalBytes = -1L,
+            speedBytesPerSec = 512L * 1024L,
+            etaSeconds = null,
+            segmentCount = 1,
+            supportsResume = false,
+            status = SegmentedDownloadEngine.STATUS_RUNNING,
+        )
+        composeRule.setContent {
+            NoiruseTheme(themeMode = ThemeMode.DARK) {
+                DownloadsSheet(
+                    downloads = listOf(item),
+                    liveProgressMap = mapOf("u1" to live),
+                    onRefresh = {},
+                    onDelete = {},
+                    onClearAll = {},
+                    onDismiss = {},
+                    onCancel = { cancelledId = it.id },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("download_progress_indeterminate_u1").assertIsDisplayed()
+        composeRule.onNodeWithTag("download_cancel_u1").performClick()
+        assertEquals("u1", cancelledId)
+    }
+
+    @Test
+    fun `settings sheet shows liquid glass live preview slider and accessibility toggles`() {
+        var reducedToggled = false
+        var contrastToggled = false
+        composeRule.setContent {
+            NoiruseTheme(themeMode = ThemeMode.DARK) {
+                SettingsSheet(
+                    settings = BrowserGeneralSettings(),
+                    effectiveSearchEngine = SearchEngine.GOOGLE,
+                    activeProfileName = "Personal",
+                    themeMode = ThemeMode.DARK,
+                    onSelectSearchEngine = {},
+                    onSelectThemeMode = {},
+                    onSetDefaultTextZoom = {},
+                    onToggleDesktopDefault = {},
+                    onToggleJavaScript = {},
+                    onToggleExternalApps = {},
+                    onOpenProfiles = {},
+                    onOpenAutofill = {},
+                    onOpenDownloads = {},
+                    onOpenPrivacyReport = {},
+                    onOpenSitePermissions = {},
+                    onOpenClearData = {},
+                    onDismiss = {},
+                    onToggleReduceTransparency = { reducedToggled = it },
+                    onToggleIncreaseContrast = { contrastToggled = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_glass_preview", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_glass_slider").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_toggle_reduce_transparency").performClick()
+        composeRule.onNodeWithTag("settings_toggle_increase_contrast").performClick()
+        assertTrue(reducedToggled)
+        assertTrue(contrastToggled)
     }
 }

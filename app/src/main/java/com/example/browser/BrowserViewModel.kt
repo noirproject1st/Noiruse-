@@ -46,7 +46,8 @@ import com.example.util.HomeShortcutHelper
 import com.example.util.MlKitTranslateHelper
 import com.example.util.PageSpeechHelper
 import com.example.util.PrivateLockHelper
-import com.example.util.ResumableDownloader
+import com.example.util.SegmentedDownloadEngine
+import com.example.util.SegmentedDownloadService
 import com.example.util.TranslateHelper
 import com.example.util.UrlResolver
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,7 @@ class BrowserViewModel(
     private val tabCanGoBack = mutableMapOf<String, Boolean>()
     private val tabCanGoForward = mutableMapOf<String, Boolean>()
     private val tabPageColors = mutableMapOf<String, Int>()
+    private val tabBottomPageColors = mutableMapOf<String, Int>()
     private val tabPageTrackers = mutableMapOf<String, Int>()
     private val hiddenUndoStack = mutableMapOf<String, ArrayDeque<String>>()
     private val activeDownloadJobs = mutableMapOf<String, Job>()
@@ -186,7 +188,6 @@ class BrowserViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            isRefreshing = false,
                             loadProgress = 1f,
                             isSlowPage = false,
                             canGoBack = canGoBack,
@@ -263,8 +264,14 @@ class BrowserViewModel(
                     deltaY < 0 -> false
                     else -> _uiState.value.isBarCompact
                 }
-                if (shouldCompact != _uiState.value.isBarCompact) {
-                    _uiState.update { it.copy(isBarCompact = shouldCompact) }
+                val scrollChanged = kotlin.math.abs(scrollY - _uiState.value.activePageScrollY) >= 12 || scrollY == 0
+                if (shouldCompact != _uiState.value.isBarCompact || scrollChanged) {
+                    _uiState.update {
+                        it.copy(
+                            isBarCompact = shouldCompact,
+                            activePageScrollY = scrollY.coerceAtLeast(0),
+                        )
+                    }
                 }
             }
 
@@ -276,7 +283,6 @@ class BrowserViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            isRefreshing = false,
                             isSlowPage = false,
                             pageError = error,
                             isBarCompact = false,
@@ -361,8 +367,19 @@ class BrowserViewModel(
                 userAgent: String?,
                 contentDisposition: String?,
                 mimeType: String?,
+                referer: String?,
             ) {
-                handleDownloadRequest(isPrivate, url, userAgent, contentDisposition, mimeType)
+                handleDownloadRequest(isPrivate, url, userAgent, contentDisposition, mimeType, referer)
+            }
+
+            override fun onBlobOrDataDownload(
+                tabId: String,
+                isPrivate: Boolean,
+                dataUrl: String,
+                suggestedName: String,
+                mimeType: String?,
+            ) {
+                handleBlobOrDataDownload(isPrivate, dataUrl, suggestedName, mimeType)
             }
 
             override fun onFindResult(
@@ -382,13 +399,30 @@ class BrowserViewModel(
             }
 
             override fun onPageColorSampled(tabId: String, colorArgb: Int?) {
-                if (colorArgb != null) {
-                    tabPageColors[tabId] = colorArgb
+                onPageColorsSampled(tabId, colorArgb, colorArgb)
+            }
+
+            override fun onPageColorsSampled(tabId: String, topArgb: Int?, bottomArgb: Int?) {
+                val resolvedTop = topArgb ?: bottomArgb
+                val resolvedBottom = bottomArgb ?: topArgb
+                if (resolvedTop != null) {
+                    tabPageColors[tabId] = resolvedTop
                 } else {
                     tabPageColors.remove(tabId)
                 }
+                if (resolvedBottom != null) {
+                    tabBottomPageColors[tabId] = resolvedBottom
+                } else {
+                    tabBottomPageColors.remove(tabId)
+                }
                 if (tabId == _uiState.value.currentActiveTabId) {
-                    _uiState.update { it.copy(sampledPageColorArgb = colorArgb) }
+                    _uiState.update {
+                        it.copy(
+                            sampledPageColorArgb = resolvedTop,
+                            sampledTopColorArgb = resolvedTop,
+                            sampledBottomColorArgb = resolvedBottom,
+                        )
+                    }
                 }
             }
 
@@ -589,7 +623,6 @@ class BrowserViewModel(
                         activeTabId = resolvedActiveId,
                         isRestoring = false,
                         isLoading = if (activeChanged) (tabLoading[resolvedActiveId] ?: false) else state.isLoading,
-                        isRefreshing = if (activeChanged) false else state.isRefreshing,
                         loadProgress = if (activeChanged) (tabProgress[resolvedActiveId] ?: 0f) else state.loadProgress,
                         pageError = if (activeChanged) tabErrors[resolvedActiveId] else state.pageError,
                         canGoBack = if (activeChanged) (tabCanGoBack[resolvedActiveId] ?: false) else state.canGoBack,
@@ -606,6 +639,9 @@ class BrowserViewModel(
                             state.activeTextZoomPercent
                         },
                         sampledPageColorArgb = if (activeChanged) tabPageColors[resolvedActiveId] else state.sampledPageColorArgb,
+                        sampledTopColorArgb = if (activeChanged) tabPageColors[resolvedActiveId] else state.sampledTopColorArgb,
+                        sampledBottomColorArgb = if (activeChanged) tabBottomPageColors[resolvedActiveId] else state.sampledBottomColorArgb,
+                        activePageScrollY = if (activeChanged) 0 else state.activePageScrollY,
                         currentPageTrackersBlocked = if (activeChanged) (tabPageTrackers[resolvedActiveId] ?: 0) else state.currentPageTrackersBlocked,
                     )
                 }
@@ -756,7 +792,7 @@ class BrowserViewModel(
             slowPageJob?.cancel()
             webViewManager.stopLoading(activeTab.id)
             tabLoading[activeTab.id] = false
-            _uiState.update { it.copy(isLoading = false, isRefreshing = false, isSlowPage = false) }
+            _uiState.update { it.copy(isLoading = false, isSlowPage = false) }
             return
         }
         retryCurrentTab()
@@ -919,7 +955,6 @@ class BrowserViewModel(
                     clipboardText = clipboard,
                     isBarCompact = false,
                     isLoading = resolvedUrl.isNotBlank(),
-                    isRefreshing = false,
                     loadProgress = if (resolvedUrl.isNotBlank()) 0.08f else 0f,
                     isSlowPage = false,
                     pageError = null,
@@ -966,7 +1001,6 @@ class BrowserViewModel(
                 clipboardText = clipboard,
                 isBarCompact = false,
                 isLoading = resolvedUrl.isNotBlank(),
-                isRefreshing = false,
                 loadProgress = if (resolvedUrl.isNotBlank()) 0.08f else 0f,
                 isSlowPage = false,
                 pageError = null,
@@ -997,7 +1031,6 @@ class BrowserViewModel(
                         privateTabs = listOf(fresh),
                         activePrivateTabId = fresh.id,
                         isLoading = false,
-                        isRefreshing = false,
                         pageError = null,
                         canGoBack = false,
                         canGoForward = false,
@@ -1126,7 +1159,6 @@ class BrowserViewModel(
                 isTabGridOpen = pinnedInGroup.isNotEmpty() && it.isTabGridOpen,
                 isAddressEditing = false,
                 isLoading = false,
-                isRefreshing = false,
                 isSlowPage = false,
                 pageError = null,
                 canGoBack = false,
@@ -1136,14 +1168,7 @@ class BrowserViewModel(
         }
     }
 
-    // --- Phase 2: Pull to refresh, bar swipe, pins, tab groups, recently closed, preview ---
-
-    fun pullToRefresh() {
-        val activeTab = _uiState.value.activeTab ?: return
-        if (activeTab.isBlank) return
-        _uiState.update { it.copy(isRefreshing = true) }
-        retryCurrentTab()
-    }
+    // Pull-to-refresh intentionally removed: pulling down anywhere never reloads a page.
 
     fun switchAdjacentTab(delta: Int): Boolean {
         val ordered = _uiState.value.tabsInActiveGroup
@@ -2190,6 +2215,17 @@ class BrowserViewModel(
                 speech.error?.let { msg -> showToast(msg) }
             }
         }
+        viewModelScope.launch {
+            SegmentedDownloadService.progressFlow.collect { map ->
+                val pairMap = map.mapValues { (_, p) -> p.downloadedBytes to p.totalBytes }
+                _uiState.update {
+                    it.copy(
+                        downloadLiveProgress = map,
+                        downloadProgressBytes = pairMap,
+                    )
+                }
+            }
+        }
         val repo = phase5Repository ?: return
         viewModelScope.launch {
             repo.ensureDefaultProfileExists()
@@ -2385,6 +2421,18 @@ class BrowserViewModel(
         browserPreferences.setOpenExternalAppsEnabled(enabled)
     }
 
+    fun setLiquidGlassIntensity(intensity: Float) {
+        browserPreferences.setLiquidGlassIntensity(intensity)
+    }
+
+    fun setReduceTransparency(enabled: Boolean) {
+        browserPreferences.setReduceTransparency(enabled)
+    }
+
+    fun setIncreaseContrast(enabled: Boolean) {
+        browserPreferences.setIncreaseContrast(enabled)
+    }
+
     fun setDefaultTextZoom(percent: Int) {
         val clamped = percent.coerceIn(BrowserPreferences.MIN_TEXT_ZOOM, BrowserPreferences.MAX_TEXT_ZOOM)
         browserPreferences.setDefaultTextZoom(clamped)
@@ -2447,6 +2495,7 @@ class BrowserViewModel(
         userAgent: String?,
         contentDisposition: String?,
         mimeType: String?,
+        referer: String? = null,
     ) {
         val isHttp = url.startsWith("https://", ignoreCase = true) ||
             url.startsWith("http://", ignoreCase = true)
@@ -2458,7 +2507,7 @@ class BrowserViewModel(
             android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType)
         }.getOrNull()
         val fileName = DownloadHelper.sanitizeFileName(guessed)
-        val safeMime = mimeType?.trim().orEmpty()
+        val safeMime = DownloadHelper.resolveMimeType(fileName, mimeType)
         val downloadId = UUID.randomUUID().toString()
         showToast(appContext.getString(R.string.toast_download_started, fileName))
 
@@ -2473,77 +2522,80 @@ class BrowserViewModel(
                     status = DownloadEntity.STATUS_RUNNING,
                 )
                 phase5Repository?.upsertDownload(entity)
-                startResumableDownload(entity, userAgent)
+                SegmentedDownloadService.startDownload(
+                    context = appContext,
+                    id = entity.id,
+                    url = entity.url,
+                    fileName = entity.fileName,
+                    mimeType = entity.mimeType,
+                    userAgent = userAgent,
+                    referer = referer,
+                    isPrivate = false,
+                )
             }
         } else {
-            val entity = DownloadEntity(
+            SegmentedDownloadService.startDownload(
+                context = appContext,
                 id = downloadId,
-                systemDownloadId = -1L,
                 url = url,
                 fileName = fileName,
                 mimeType = safeMime,
-                status = DownloadEntity.STATUS_RUNNING,
+                userAgent = userAgent,
+                referer = referer,
+                isPrivate = true,
             )
-            startResumableDownload(entity, userAgent)
         }
     }
 
-    private fun startResumableDownload(entity: DownloadEntity, userAgent: String? = null) {
-        activeDownloadJobs[entity.id]?.cancel()
-        activeDownloadJobs[entity.id] = viewModelScope.launch {
-            phase5Repository?.updateDownloadStatus(entity.id, DownloadEntity.STATUS_RUNNING, entity.sizeBytes, entity.localUri)
-            val result = ResumableDownloader.download(
+    private fun handleBlobOrDataDownload(
+        isPrivate: Boolean,
+        dataUrl: String,
+        suggestedName: String,
+        mimeType: String?,
+    ) {
+        val safeName = DownloadHelper.sanitizeFileName(suggestedName)
+        val downloadId = UUID.randomUUID().toString()
+        showToast(appContext.getString(R.string.toast_download_started, safeName))
+        viewModelScope.launch {
+            val result = SegmentedDownloadEngine.saveDataUrl(
                 context = appContext,
-                downloadId = entity.id,
-                url = entity.url,
-                fileName = entity.fileName,
-                userAgent = userAgent,
-                onProgress = { progress ->
-                    _uiState.update { state ->
-                        val nextMap = state.downloadProgressBytes.toMutableMap()
-                        nextMap[entity.id] = progress.downloadedBytes to progress.totalBytes
-                        state.copy(downloadProgressBytes = nextMap)
-                    }
-                },
+                downloadId = downloadId,
+                dataUrl = dataUrl,
+                suggestedName = safeName,
             )
-            result.onSuccess { (uri, totalBytes) ->
-                phase5Repository?.updateDownloadStatus(
-                    id = entity.id,
-                    status = DownloadEntity.STATUS_COMPLETED,
-                    sizeBytes = totalBytes,
-                    localUri = uri.toString(),
-                )
-                showToast("${entity.fileName} saved")
-            }.onFailure { err ->
-                if (err is ResumableDownloader.PausedException) {
-                    phase5Repository?.updateDownloadStatus(
-                        id = entity.id,
-                        status = DownloadEntity.STATUS_PAUSED,
-                        sizeBytes = err.totalBytes.coerceAtLeast(err.downloadedBytes),
-                        localUri = ResumableDownloader.partFile(appContext, entity.id, entity.fileName).toURI().toString(),
-                    )
-                    if (!err.supportsResume && err.downloadedBytes > 0L) {
-                        showToast(appContext.getString(R.string.download_range_unsupported))
-                    }
-                } else {
-                    phase5Repository?.updateDownloadStatus(
-                        id = entity.id,
-                        status = DownloadEntity.STATUS_FAILED,
-                        sizeBytes = entity.sizeBytes,
-                        localUri = entity.localUri,
+            result.onSuccess { (uri, size, resolvedMime) ->
+                if (!isPrivate) {
+                    phase5Repository?.upsertDownload(
+                        DownloadEntity(
+                            id = downloadId,
+                            systemDownloadId = -1L,
+                            url = "blob://saved",
+                            fileName = safeName,
+                            mimeType = mimeType?.takeIf { it.isNotBlank() } ?: resolvedMime,
+                            sizeBytes = size,
+                            status = DownloadEntity.STATUS_COMPLETED,
+                            localUri = uri.toString(),
+                        ),
                     )
                 }
+                showToast("$safeName saved")
+            }.onFailure {
+                showToast(appContext.getString(R.string.toast_download_failed))
             }
-            activeDownloadJobs.remove(entity.id)
         }
     }
 
     fun pauseDownload(id: String) {
-        ResumableDownloader.pause(id)
+        SegmentedDownloadService.pauseDownload(appContext, id)
     }
 
     fun resumeDownload(item: DownloadEntity) {
-        startResumableDownload(item)
+        SegmentedDownloadService.resumeDownload(appContext, item)
+    }
+
+    fun cancelDownload(item: DownloadEntity) {
+        SegmentedDownloadService.cancelDownload(appContext, item.id, item.fileName)
+        viewModelScope.launch { phase5Repository?.deleteDownload(item.id) }
     }
 
     fun openDownloadsSheet() {
@@ -2566,19 +2618,30 @@ class BrowserViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val running = repo.getRunningDownloads()
             running.forEach { item ->
-                val snap = DownloadHelper.queryStatus(appContext, item.systemDownloadId)
-                if (snap != null && (snap.status != item.status || snap.totalBytes != item.sizeBytes || snap.localUri != item.localUri)) {
-                    repo.updateDownloadStatus(item.id, snap.status, snap.totalBytes, snap.localUri)
+                if (item.systemDownloadId >= 0L) {
+                    val snap = DownloadHelper.queryStatus(appContext, item.systemDownloadId)
+                    if (snap != null && (snap.status != item.status || snap.totalBytes != item.sizeBytes || snap.localUri != item.localUri)) {
+                        repo.updateDownloadStatus(item.id, snap.status, snap.totalBytes, snap.localUri)
+                    }
                 }
             }
         }
     }
 
     fun deleteDownloadRecord(id: String) {
+        val existing = _uiState.value.downloads.firstOrNull { it.id == id }
+        if (existing != null) {
+            SegmentedDownloadEngine.deleteFiles(appContext, existing.id, existing.fileName)
+        }
+        SegmentedDownloadService.clearProgress(id)
         viewModelScope.launch { phase5Repository?.deleteDownload(id) }
     }
 
     fun clearDownloadRecords() {
+        _uiState.value.downloads.forEach { item ->
+            SegmentedDownloadEngine.deleteFiles(appContext, item.id, item.fileName)
+            SegmentedDownloadService.clearProgress(item.id)
+        }
         viewModelScope.launch { phase5Repository?.clearDownloads() }
     }
 

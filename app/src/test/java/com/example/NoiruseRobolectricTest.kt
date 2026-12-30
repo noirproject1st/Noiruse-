@@ -559,9 +559,9 @@ class NoiruseRobolectricTest {
     }
 
     @Test
-    fun `start page displays favorites frequently visited and library shortcuts`() {
+    fun `start page displays favorites frequently visited privacy card and edit pill`() {
         var openedUrl: String? = null
-        var libraryTabOpened: LibraryTab? = null
+        var privacyOpened = false
         var customizeOpened = false
 
         composeRule.setContent {
@@ -575,21 +575,24 @@ class NoiruseRobolectricTest {
                     frequentlyVisited = listOf(
                         HistoryEntryEntity(id = "h1", url = "https://developer.android.com", title = "Android", visitCount = 5),
                     ),
+                    totalTrackersBlocked = 7,
                     onSelectThemeMode = {},
                     onFocusSearch = {},
                     onOpenUrl = { openedUrl = it },
-                    onOpenLibraryTab = { libraryTabOpened = it },
                     onOpenCustomize = { customizeOpened = true },
+                    onOpenPrivacyReport = { privacyOpened = true },
                 )
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("start_customize_button").performClick()
-        composeRule.onNodeWithTag("start_shortcut_history").performClick()
         composeRule.onNodeWithTag("favorite_tile_f1").performClick()
-        assertTrue(customizeOpened)
-        assertEquals(LibraryTab.HISTORY, libraryTabOpened)
+        composeRule.onNodeWithTag("start_page_list").performScrollToKey("privacy_report_card")
+        composeRule.onNodeWithTag("start_privacy_card").performClick()
+        composeRule.onNodeWithTag("start_page_list").performScrollToKey("edit_pill")
+        composeRule.onNodeWithTag("start_edit_button").performClick()
         assertEquals("https://kotlinlang.org", openedUrl)
+        assertTrue(privacyOpened)
+        assertTrue(customizeOpened)
     }
 
     @Test
@@ -659,10 +662,13 @@ class NoiruseRobolectricTest {
     }
 
     @Test
-    fun `more menu popup triggers share bookmarks and all tabs`() {
+    fun `more menu popup triggers share bookmarks settings privacy theme and all tabs`() {
         var shareClicked = false
         var bookmarksClicked = false
         var allTabsClicked = false
+        var settingsClicked = false
+        var privacyClicked = false
+        var themeClicked = false
 
         composeRule.setContent {
             NoiruseTheme(themeMode = ThemeMode.DARK) {
@@ -679,14 +685,24 @@ class NoiruseRobolectricTest {
                     onOpenBookmarks = { bookmarksClicked = true },
                     onOpenAllTabs = { allTabsClicked = true },
                     onDismiss = {},
+                    themeMode = ThemeMode.DARK,
+                    onOpenPrivacyReport = { privacyClicked = true },
+                    onOpenSettings = { settingsClicked = true },
+                    onCycleThemeMode = { themeClicked = true },
                 )
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("more_menu_share").performClick()
-        composeRule.onNodeWithTag("more_menu_bookmarks_tile").performClick()
-        composeRule.onNodeWithTag("more_menu_all_tabs_tile").performClick()
+        composeRule.onNodeWithTag("more_menu_share").performScrollTo().performClick()
+        composeRule.onNodeWithTag("more_menu_privacy_report").performScrollTo().performClick()
+        composeRule.onNodeWithTag("more_menu_settings").performScrollTo().performClick()
+        composeRule.onNodeWithTag("more_menu_theme").performScrollTo().performClick()
+        composeRule.onNodeWithTag("more_menu_bookmarks_tile").performScrollTo().performClick()
+        composeRule.onNodeWithTag("more_menu_all_tabs_tile").performScrollTo().performClick()
         assertTrue(shareClicked)
+        assertTrue(privacyClicked)
+        assertTrue(settingsClicked)
+        assertTrue(themeClicked)
         assertTrue(bookmarksClicked)
         assertTrue(allTabsClicked)
     }

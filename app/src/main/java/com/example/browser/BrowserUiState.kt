@@ -101,7 +101,6 @@ data class BrowserUiState(
     val isBarCompact: Boolean = false,
     val isOnline: Boolean = true,
     val isLoading: Boolean = false,
-    val isRefreshing: Boolean = false,
     val loadProgress: Float = 0f,
     val isSlowPage: Boolean = false,
     val pageError: WebErrorState? = null,
@@ -162,11 +161,15 @@ data class BrowserUiState(
     val isReportIssueOpen: Boolean = false,
     val isToolbarManuallyHidden: Boolean = false,
     val sampledPageColorArgb: Int? = null,
+    val sampledTopColorArgb: Int? = null,
+    val sampledBottomColorArgb: Int? = null,
+    val activePageScrollY: Int = 0,
     val currentPageTrackersBlocked: Int = 0,
     val isMultiProfileSupported: Boolean = false,
     val showGoogleSignInBanner: Boolean = false,
     val isTranslatingOnDevice: Boolean = false,
     val downloadProgressBytes: Map<String, Pair<Long, Long>> = emptyMap(),
+    val downloadLiveProgress: Map<String, com.example.util.DownloadLiveProgress> = emptyMap(),
 ) {
     val activeProfile: BrowserProfileEntity?
         get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()

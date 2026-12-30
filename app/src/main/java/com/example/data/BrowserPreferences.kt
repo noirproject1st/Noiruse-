@@ -40,7 +40,14 @@ data class BrowserGeneralSettings(
     val readerFontScale: Float = 1.0f,
     val speechRate: Float = 1.0f,
     val activeProfileId: String = BrowserProfileEntity.DEFAULT_PROFILE_ID,
-)
+    val liquidGlassIntensity: Float = DEFAULT_LIQUID_GLASS_INTENSITY,
+    val reduceTransparency: Boolean = false,
+    val increaseContrast: Boolean = false,
+) {
+    companion object {
+        const val DEFAULT_LIQUID_GLASS_INTENSITY = 0.35f
+    }
+}
 
 class BrowserPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -60,6 +67,12 @@ class BrowserPreferences(context: Context) {
         speechRate = prefs.getFloat(KEY_SPEECH_RATE, 1.0f).coerceIn(0.6f, 2.0f),
         activeProfileId = prefs.getString(KEY_ACTIVE_PROFILE_ID, BrowserProfileEntity.DEFAULT_PROFILE_ID)
             ?.takeIf { it.isNotBlank() } ?: BrowserProfileEntity.DEFAULT_PROFILE_ID,
+        liquidGlassIntensity = prefs.getFloat(
+            KEY_LIQUID_GLASS_INTENSITY,
+            BrowserGeneralSettings.DEFAULT_LIQUID_GLASS_INTENSITY,
+        ).coerceIn(0f, 1f),
+        reduceTransparency = prefs.getBoolean(KEY_REDUCE_TRANSPARENCY, false),
+        increaseContrast = prefs.getBoolean(KEY_INCREASE_CONTRAST, false),
     )
 
     private fun update(transform: (BrowserGeneralSettings) -> BrowserGeneralSettings) {
@@ -76,6 +89,9 @@ class BrowserPreferences(context: Context) {
             .putFloat(KEY_READER_FONT_SCALE, next.readerFontScale)
             .putFloat(KEY_SPEECH_RATE, next.speechRate)
             .putString(KEY_ACTIVE_PROFILE_ID, next.activeProfileId)
+            .putFloat(KEY_LIQUID_GLASS_INTENSITY, next.liquidGlassIntensity)
+            .putBoolean(KEY_REDUCE_TRANSPARENCY, next.reduceTransparency)
+            .putBoolean(KEY_INCREASE_CONTRAST, next.increaseContrast)
             .apply()
     }
 
@@ -107,6 +123,18 @@ class BrowserPreferences(context: Context) {
         it.copy(activeProfileId = profileId.ifBlank { BrowserProfileEntity.DEFAULT_PROFILE_ID })
     }
 
+    fun setLiquidGlassIntensity(intensity: Float) = update {
+        it.copy(liquidGlassIntensity = intensity.coerceIn(0f, 1f))
+    }
+
+    fun setReduceTransparency(enabled: Boolean) = update {
+        it.copy(reduceTransparency = enabled)
+    }
+
+    fun setIncreaseContrast(enabled: Boolean) = update {
+        it.copy(increaseContrast = enabled)
+    }
+
     companion object {
         const val PREFS_NAME = "noiruse_browser_prefs"
         const val MIN_TEXT_ZOOM = 50
@@ -123,5 +151,8 @@ class BrowserPreferences(context: Context) {
         private const val KEY_READER_FONT_SCALE = "reader_font_scale"
         private const val KEY_SPEECH_RATE = "speech_rate"
         private const val KEY_ACTIVE_PROFILE_ID = "active_profile_id"
+        private const val KEY_LIQUID_GLASS_INTENSITY = "liquid_glass_intensity"
+        private const val KEY_REDUCE_TRANSPARENCY = "reduce_transparency"
+        private const val KEY_INCREASE_CONTRAST = "increase_contrast"
     }
 }

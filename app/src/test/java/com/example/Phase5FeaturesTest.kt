@@ -430,6 +430,8 @@ class Phase5FeaturesTest {
                 )
             }
         }
+        composeRule.onNodeWithTag("settings_list", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("settings_engine_duckduckgo"))
         composeRule.onNodeWithTag("settings_engine_duckduckgo").performClick()
         composeRule.onNodeWithTag("settings_list", useUnmergedTree = true)
             .performScrollToNode(hasTestTag("settings_toggle_desktop"))

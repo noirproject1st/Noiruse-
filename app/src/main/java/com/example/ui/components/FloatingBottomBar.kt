@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.browser.BrowserUiState
+import com.example.ui.theme.NoiruseMotion
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.UrlResolver
 import kotlinx.coroutines.launch
@@ -129,19 +130,20 @@ fun FloatingBottomBar(
     val displayHost = remember(activeUrl) { UrlResolver.displayHost(activeUrl) }
     val isSecure = remember(activeUrl) { UrlResolver.isSecure(activeUrl) }
     val haptics = LocalHapticFeedback.current
-    val pageTintColor = if (!uiState.isOnStartPage && uiState.sampledPageColorArgb != null) {
-        Color(uiState.sampledPageColorArgb)
+    val bottomTintArgb = uiState.sampledBottomColorArgb ?: uiState.sampledPageColorArgb
+    val pageTintColor = if (!uiState.isOnStartPage && bottomTintArgb != null) {
+        Color(bottomTintArgb)
     } else {
         null
     }
 
-    val isCompact = (uiState.isBarCompact || uiState.isToolbarManuallyHidden) &&
+    val isCompact = uiState.isBarCompact &&
         !uiState.isAddressEditing &&
         !uiState.isOnStartPage
 
     val bottomPadding by animateDpAsState(
-        targetValue = if (isCompact) 8.dp else 12.dp,
-        animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (isCompact) 8.dp else 10.dp,
+        animationSpec = NoiruseMotion.dpSpring(),
         label = "barBottomPad",
     )
 
@@ -161,13 +163,13 @@ fun FloatingBottomBar(
                 else -> SingleBarMode.EXPANDED
             },
             transitionSpec = {
-                (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+                (fadeIn(NoiruseMotion.sharedSpring()) +
                     scaleIn(
-                        initialScale = 0.90f,
-                        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                        initialScale = 0.92f,
+                        animationSpec = NoiruseMotion.sharedSpring(),
                     )) togetherWith
-                    (fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                        scaleOut(targetScale = 0.92f))
+                    (fadeOut(NoiruseMotion.exitSpring()) +
+                        scaleOut(targetScale = 0.94f, animationSpec = NoiruseMotion.exitSpring()))
             },
             label = "singleBottomBarMode",
         ) { mode ->
@@ -279,29 +281,29 @@ private fun SingleFloatingLiquidRow(
     val maxOffsetPx = with(density) { 74.dp.toPx() }
     val animatedProgress by animateFloatAsState(
         targetValue = if (isLoading) loadProgress.coerceIn(0.06f, 0.98f) else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = NoiruseMotion.floatSpring(),
         label = "capsuleLoadProgress",
     )
     // Liquid bulge when the address capsule morphs into the Quick Page Menu panel
     val capsuleScaleX by animateFloatAsState(
         targetValue = if (isQuickPageMenuOpen) 1.035f else 1f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 360f),
+        animationSpec = NoiruseMotion.sharedSpring(),
         label = "capsuleBulgeX",
     )
     val capsuleScaleY by animateFloatAsState(
         targetValue = if (isQuickPageMenuOpen) 1.10f else 1f,
-        animationSpec = spring(dampingRatio = 0.66f, stiffness = 360f),
+        animationSpec = NoiruseMotion.sharedSpring(),
         label = "capsuleBulgeY",
     )
     // Liquid drop swell & stretch when the "•••" button morphs into its popup menu
     val moreScaleX by animateFloatAsState(
         targetValue = if (isMoreMenuOpen) 1.15f else 1f,
-        animationSpec = spring(dampingRatio = 0.64f, stiffness = 380f),
+        animationSpec = NoiruseMotion.sharedSpring(),
         label = "moreSwellX",
     )
     val moreScaleY by animateFloatAsState(
         targetValue = if (isMoreMenuOpen) 1.08f else 1f,
-        animationSpec = spring(dampingRatio = 0.64f, stiffness = 380f),
+        animationSpec = NoiruseMotion.sharedSpring(),
         label = "moreSwellY",
     )
     val backInteraction = remember { MutableInteractionSource() }
@@ -376,6 +378,7 @@ private fun SingleFloatingLiquidRow(
         LiquidGlassSurface(
             shape = RoundedCornerShape(26.dp),
             pageTintColor = pageTintColor,
+            highlightShift = (dragOffset.value / maxOffsetPx).coerceIn(-1f, 1f),
             elevation = if (isQuickPageMenuOpen) 22.dp else 16.dp,
             borderHighlightColor = when {
                 isQuickPageMenuOpen -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
@@ -682,6 +685,7 @@ private fun CompactDomainPill(
         shape = RoundedCornerShape(50),
         strong = true,
         pageTintColor = pageTintColor,
+        highlightShift = (dragOffset.value / maxOffsetPx).coerceIn(-1f, 1f),
         elevation = 12.dp,
         borderHighlightColor = if (isPrivateMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else null,
     ) {

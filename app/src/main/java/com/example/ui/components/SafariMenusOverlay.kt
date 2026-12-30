@@ -40,13 +40,16 @@ import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.BookmarkRemove
 import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -57,6 +60,7 @@ import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -107,6 +111,8 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.browser.SitePermissionKind
 import com.example.data.SitePermissionEntity
+import com.example.data.ThemeMode
+import com.example.ui.theme.NoiruseMotion
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.ConnectionSecurityInfo
 import kotlinx.coroutines.launch
@@ -131,27 +137,25 @@ fun MoreMenuPopup(
     onOpenBookmarks: () -> Unit,
     onOpenAllTabs: () -> Unit,
     onDismiss: () -> Unit,
+    themeMode: ThemeMode = ThemeMode.AUTO,
+    onOpenPrivacyReport: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onCycleThemeMode: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val contentBlur by animateDpAsState(
-        targetValue = if (visible) 0.dp else 10.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
-        label = "moreMenuBlur",
-    )
-
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(spring(dampingRatio = 0.90f, stiffness = 420f)) +
+        enter = fadeIn(NoiruseMotion.sharedSpring()) +
             scaleIn(
                 initialScale = 0.16f,
                 transformOrigin = TransformOrigin(0.92f, 0.97f),
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
+                animationSpec = NoiruseMotion.sharedSpring(),
             ),
-        exit = fadeOut(spring(stiffness = 460f)) +
+        exit = fadeOut(NoiruseMotion.exitSpring()) +
             scaleOut(
                 targetScale = 0.16f,
                 transformOrigin = TransformOrigin(0.92f, 0.97f),
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
+                animationSpec = NoiruseMotion.exitSpring(),
             ),
         modifier = modifier.fillMaxSize(),
     ) {
@@ -160,7 +164,7 @@ fun MoreMenuPopup(
         LaunchedEffect(Unit) { sharpened = true }
         val activeBlur by animateDpAsState(
             targetValue = if (sharpened && visible) 0.dp else 8.dp,
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
+            animationSpec = NoiruseMotion.dpSpring(),
             label = "moreMenuSharpen",
         )
         Box(
@@ -183,13 +187,18 @@ fun MoreMenuPopup(
                     .navigationBarsPadding()
                     .padding(end = 14.dp, bottom = 74.dp)
                     .width(268.dp)
+                    .heightIn(max = 540.dp)
                     .progressiveBlur(activeBlur)
                     .clickable(enabled = false, onClick = {})
                     .testTag("more_menu_popup"),
             ) {
                 val fg = glassContentColor(pageTintColor)
                 val muted = glassMutedContentColor(pageTintColor)
-                Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 8.dp),
+                ) {
                     PopupMenuItemRow(
                         icon = Icons.Rounded.IosShare,
                         label = stringResource(R.string.menu_share),
@@ -246,6 +255,46 @@ fun MoreMenuPopup(
                             onDismiss()
                             onNewPrivateTab()
                         },
+                    )
+
+                    PopupDivider(glass.glassDivider)
+
+                    PopupMenuItemRow(
+                        icon = Icons.Rounded.Shield,
+                        label = stringResource(R.string.menu_privacy_report),
+                        tint = fg,
+                        tag = "more_menu_privacy_report",
+                        onClick = {
+                            onDismiss()
+                            onOpenPrivacyReport()
+                        },
+                    )
+                    PopupMenuItemRow(
+                        icon = Icons.Rounded.Settings,
+                        label = stringResource(R.string.menu_settings),
+                        tint = fg,
+                        tag = "more_menu_settings",
+                        onClick = {
+                            onDismiss()
+                            onOpenSettings()
+                        },
+                    )
+                    val themeIcon = when (themeMode) {
+                        ThemeMode.AUTO -> Icons.Rounded.BrightnessAuto
+                        ThemeMode.LIGHT -> Icons.Rounded.LightMode
+                        ThemeMode.DARK -> Icons.Rounded.DarkMode
+                    }
+                    val themeLabel = when (themeMode) {
+                        ThemeMode.AUTO -> stringResource(R.string.theme_system)
+                        ThemeMode.LIGHT -> stringResource(R.string.theme_light)
+                        ThemeMode.DARK -> stringResource(R.string.theme_dark)
+                    }
+                    PopupMenuItemRow(
+                        icon = themeIcon,
+                        label = stringResource(R.string.menu_theme_mode, themeLabel),
+                        tint = fg,
+                        tag = "more_menu_theme",
+                        onClick = onCycleThemeMode,
                     )
 
                     PopupDivider(glass.glassDivider)
@@ -308,36 +357,30 @@ fun QuickPageMenuPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val panelBlur by animateDpAsState(
-        targetValue = if (visible) 0.dp else 9.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
-        label = "quickPanelBlur",
-    )
-
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(spring(dampingRatio = 0.90f, stiffness = 400f)) +
+        enter = fadeIn(NoiruseMotion.sharedSpring()) +
             scaleIn(
                 initialScale = 0.28f,
                 transformOrigin = TransformOrigin(0.32f, 0.98f),
-                animationSpec = spring(dampingRatio = 0.74f, stiffness = 370f),
+                animationSpec = NoiruseMotion.sharedSpring(),
             ),
-        exit = fadeOut(spring(stiffness = 460f)) +
+        exit = fadeOut(NoiruseMotion.exitSpring()) +
             scaleOut(
                 targetScale = 0.28f,
                 transformOrigin = TransformOrigin(0.32f, 0.98f),
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+                animationSpec = NoiruseMotion.exitSpring(),
             ),
         modifier = modifier.fillMaxSize(),
     ) {
         val glass = NoiruseThemeTokens.glass
-        val darkPanelFill = Color(0xEC16181F)
+        val darkPanelFill = Color(0xD8141822)
         val darkPanelFg = Color(0xFFF5F7FB)
         var sharpened by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { sharpened = true }
         val activeBlur by animateDpAsState(
             targetValue = if (sharpened && visible) 0.dp else 8.dp,
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
+            animationSpec = NoiruseMotion.dpSpring(),
             label = "quickPanelSharpen",
         )
         Box(
@@ -522,13 +565,13 @@ fun FullPageMenuSheet(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(spring(stiffness = 400f)) + slideInVertically(
+        enter = fadeIn(NoiruseMotion.sheetSpring()) + slideInVertically(
             initialOffsetY = { it / 2 },
-            animationSpec = spring(dampingRatio = 0.80f, stiffness = 360f),
+            animationSpec = NoiruseMotion.sheetSpring(),
         ),
-        exit = fadeOut(spring(stiffness = 440f)) + slideOutVertically(
+        exit = fadeOut(NoiruseMotion.exitSpring()) + slideOutVertically(
             targetOffsetY = { it / 2 },
-            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+            animationSpec = NoiruseMotion.exitSpring(),
         ),
         modifier = modifier.fillMaxSize(),
     ) {
@@ -612,14 +655,10 @@ fun FullPageMenuSheet(
                                 )
                             },
                     ) {
-                        Box(
+                        SheetGrabHandle(
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
-                                .padding(bottom = 6.dp)
-                                .width(38.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)),
+                                .padding(bottom = 6.dp),
                         )
                         Box(modifier = Modifier.fillMaxWidth()) {
                             IconButton(
@@ -1188,11 +1227,19 @@ private fun PopupMenuItemRow(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .liquidPress(interaction, pressedScale = 0.96f)
             .padding(horizontal = 18.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
@@ -1224,12 +1271,19 @@ private fun BigMenuActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
             .height(74.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(bg)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .liquidPress(interaction, pressedScale = 0.94f)
             .padding(horizontal = 8.dp, vertical = 10.dp)
             .testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -1,42 +1,101 @@
 package com.example.ui.components
 
+import android.graphics.RuntimeShader
 import android.os.Build
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.NoiruseMotion
 import com.example.ui.theme.NoiruseThemeTokens
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
- * Translucent iOS-26-inspired Liquid Glass surface.
+ * Provides the active [HazeState] for real backdrop blur (used over the Start Page wallpaper
+ * and other Compose-rendered layers).
  *
- * Note on Android WebView: Chromium renders web pixels in a separate compositor surface, so
- * Compose RenderEffect/blur layers cannot reliably sample live WebView pixels across devices.
- * To keep 60fps smoothness on all API levels (minSdk 24+), this surface uses translucent
- * frosted layering tinted dynamically from the page's sampled theme/background color,
- * paired with directional specular rim highlights and soft ambient shadows.
+ * Honest Android platform note: Android WebView renders pixels inside a separate Chromium
+ * compositor surface, so Haze / RenderEffect blur cannot reliably sample live WebView pixels
+ * without expensive frame capture that hurts 90/120Hz scrolling. Over live webpages this surface
+ * falls back cleanly to dynamic top/bottom page-color-tinted translucent glass with specular
+ * rim highlights and soft shadows.
+ */
+val LocalNoiruseHazeState = staticCompositionLocalOf<HazeState?> { null }
+
+private const val LIQUID_SPECULAR_AGSL = """
+uniform float2 uSize;
+uniform float uDark;
+uniform float uIntensity;
+uniform float uShift;
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
+    float2 lightPos = float2(0.18 + uShift * 0.25, 0.08);
+    float dist = distance(uv, lightPos);
+    float caustics = smoothstep(0.95, 0.0, dist) * (0.14 + 0.08 * (1.0 - uIntensity));
+    float bottomRim = smoothstep(0.65, 1.0, uv.y) * (uDark > 0.5 ? 0.05 : 0.08);
+    float topLeftEdge = smoothstep(0.28, 0.0, length(float2(uv.x, uv.y * 1.4))) * 0.18;
+    float lum = caustics + topLeftEdge - bottomRim;
+    return half4(half3(1.0, 1.0, 1.0) * half(max(lum, 0.0)), half(max(lum, 0.0) * 0.55));
+}
+"""
+
+/**
+ * Shared iOS-26/27-inspired Liquid Glass surface used everywhere in Noiruse.
+ * - Real 25dp backdrop blur + slight saturation boost over Compose layers (Start Page wallpaper) via Haze 2.2.
+ * - AGSL specular/caustic rim highlight on Android 13+ (API 33+).
+ * - Responds live to the user's Liquid Glass slider (Ultra Clear -> Fully Tinted), Reduce Transparency,
+ *   and Increase Contrast toggles.
  */
 @Composable
 fun LiquidGlassSurface(
@@ -47,53 +106,144 @@ fun LiquidGlassSurface(
     fillOverride: Color? = null,
     pageTintColor: Color? = null,
     borderHighlightColor: Color? = null,
+    hazeStateOverride: HazeState? = null,
+    highlightShift: Float = 0f,
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val glass = NoiruseThemeTokens.glass
+    val config = NoiruseThemeTokens.glassConfig
+    val activeHazeState = hazeStateOverride ?: LocalNoiruseHazeState.current
+    val useRealBlur = activeHazeState != null && !config.reduceTransparency && fillOverride == null
+    val intensity = config.intensity.coerceIn(0f, 1f)
     val tintIsDark = pageTintColor?.let { it.luminance() < 0.45f } ?: glass.isDark
+
+    // Alpha curves respond smoothly from Ultra Clear (15%) -> Fully Tinted (88%)
     val baseFill = when {
-        fillOverride != null -> fillOverride
-        pageTintColor != null -> pageTintColor.copy(alpha = if (strong) 0.90f else 0.78f)
-        strong -> glass.glassFillStrong
-        else -> glass.glassFill
+        fillOverride != null -> if (config.reduceTransparency) fillOverride.copy(alpha = 0.96f) else fillOverride
+        config.reduceTransparency -> {
+            if (pageTintColor != null) {
+                pageTintColor.copy(alpha = 0.96f)
+            } else if (tintIsDark) {
+                Color(0xF5151C28)
+            } else {
+                Color(0xF5EFF3FA)
+            }
+        }
+        pageTintColor != null -> {
+            val alpha = if (strong) {
+                (0.58f + 0.34f * intensity).coerceIn(0.45f, 0.94f)
+            } else {
+                (0.32f + 0.52f * intensity).coerceIn(0.24f, 0.88f)
+            }
+            pageTintColor.copy(alpha = alpha)
+        }
+        useRealBlur -> {
+            // Subtle 15-30% tint over blurred wallpaper so wallpaper colors shine right through
+            val alpha = if (strong) {
+                (0.24f + 0.44f * intensity).coerceIn(0.20f, 0.78f)
+            } else {
+                (0.14f + 0.38f * intensity).coerceIn(0.12f, 0.62f)
+            }
+            if (tintIsDark) Color(0xFF101622).copy(alpha = alpha) else Color(0xFFFFFFFF).copy(alpha = alpha)
+        }
+        else -> {
+            val alpha = if (strong) {
+                (0.58f + 0.32f * intensity).coerceIn(0.45f, 0.92f)
+            } else {
+                (0.28f + 0.50f * intensity).coerceIn(0.20f, 0.84f)
+            }
+            if (tintIsDark) Color(0xFF131926).copy(alpha = alpha) else Color(0xFFF6F9FF).copy(alpha = alpha)
+        }
     }
 
-    val topBorder = if (tintIsDark) Color(0x5CFFFFFF) else Color(0xF0FFFFFF)
-    val midBorder = if (tintIsDark) Color(0x1EFFFFFF) else Color(0x55FFFFFF)
-    val bottomBorder = if (tintIsDark) Color(0x28FFFFFF) else Color(0x260F1522)
-    val sheenColor = if (tintIsDark) Color(0x24FFFFFF) else Color(0x94FFFFFF)
+    val blurModifier = if (useRealBlur && activeHazeState != null) {
+        val blurStyle = remember(intensity, strong) {
+            val satFilter = ColorFilter.colorMatrix(
+                ColorMatrix().apply { setToSaturation(1.24f) },
+            )
+            HazeBlurStyle {
+                blurRadius(if (strong) 28.dp else 24.dp)
+                colorEffects(
+                    listOf(
+                        HazeColorEffect.colorFilter(satFilter),
+                    ),
+                )
+            }
+        }
+        Modifier.hazeBlur(
+            input = HazeInput.Sources(activeHazeState),
+            style = blurStyle,
+        )
+    } else {
+        Modifier
+    }
+
+    val contrastBoost = if (config.increaseContrast) 1.35f else 1f
+    val topRim = (if (tintIsDark) Color(0x88FFFFFF) else Color(0xF5FFFFFF)).let {
+        it.copy(alpha = (it.alpha * contrastBoost).coerceAtMost(1f))
+    }
+    val midRim = if (tintIsDark) Color(0x28FFFFFF) else Color(0x5AFFFFFF)
+    val bottomRim = if (tintIsDark) Color(0x30FFFFFF) else Color(0x320F1522)
+    val outerHairline = if (tintIsDark) Color(0x4D000000) else Color(0x1E0F1522)
+
     val rimBrush = if (borderHighlightColor != null) {
         Brush.linearGradient(
             colors = listOf(
-                borderHighlightColor.copy(alpha = 0.92f),
-                borderHighlightColor.copy(alpha = 0.48f),
+                borderHighlightColor.copy(alpha = 0.95f),
+                borderHighlightColor.copy(alpha = 0.45f),
+                borderHighlightColor.copy(alpha = 0.72f),
             ),
         )
     } else {
-        Brush.verticalGradient(colors = listOf(topBorder, midBorder, bottomBorder))
+        Brush.linearGradient(
+            colors = listOf(topRim, midRim, bottomRim),
+        )
     }
+
+    val agslShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(LIQUID_SPECULAR_AGSL) }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    val sheenColor = if (tintIsDark) Color(0x2EFFFFFF) else Color(0x88FFFFFF)
+    val effectiveElevation = if (config.reduceTransparency) elevation * 0.6f else elevation
 
     Box(
         modifier = modifier
             .shadow(
-                elevation = elevation,
+                elevation = effectiveElevation,
                 shape = shape,
                 ambientColor = glass.glassShadow,
                 spotColor = glass.glassShadow,
             )
             .clip(shape)
+            .then(blurModifier)
             .background(baseFill)
             .drawBehind {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(sheenColor, Color.Transparent),
-                        startY = 0f,
-                        endY = size.height * 0.54f,
-                    ),
-                )
+                if (!config.reduceTransparency) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && agslShader != null) {
+                        agslShader.setFloatUniform("uSize", size.width, size.height)
+                        agslShader.setFloatUniform("uDark", if (tintIsDark) 1f else 0f)
+                        agslShader.setFloatUniform("uIntensity", intensity)
+                        agslShader.setFloatUniform("uShift", highlightShift)
+                        drawRect(brush = ShaderBrush(agslShader))
+                    } else {
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(sheenColor, Color.Transparent),
+                                start = Offset(highlightShift * size.width * 0.35f, 0f),
+                                end = Offset(size.width * 0.7f, size.height * 0.7f),
+                            ),
+                        )
+                    }
+                }
             }
-            .border(width = 0.9.dp, brush = rimBrush, shape = shape),
+            .border(width = 0.6.dp, color = outerHairline, shape = shape)
+            .border(width = if (config.increaseContrast) 1.25.dp else 0.9.dp, brush = rimBrush, shape = shape),
         contentAlignment = contentAlignment,
         content = content,
     )
@@ -104,20 +254,17 @@ fun LiquidGlassSurface(
  */
 fun Modifier.liquidPress(
     interactionSource: MutableInteractionSource,
-    pressedScale: Float = 0.91f,
+    pressedScale: Float = 0.92f,
 ): Modifier = composed {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.62f,
-            stiffness = 620f,
-        ),
+        animationSpec = NoiruseMotion.pressSpring(),
         label = "liquidPressScale",
     )
     val glowAlpha by animateFloatAsState(
-        targetValue = if (pressed) 0.14f else 0f,
-        animationSpec = spring(stiffness = 650f),
+        targetValue = if (pressed) 0.16f else 0f,
+        animationSpec = NoiruseMotion.pressSpring(),
         label = "liquidPressGlow",
     )
     this
@@ -125,7 +272,8 @@ fun Modifier.liquidPress(
             scaleX = scale
             scaleY = scale
         }
-        .drawBehind {
+        .drawWithContent {
+            drawContent()
             if (glowAlpha > 0.005f) {
                 drawRect(Color.White.copy(alpha = glowAlpha))
             }
@@ -133,8 +281,7 @@ fun Modifier.liquidPress(
 }
 
 /**
- * Applies smooth RenderEffect blur-to-sharp only on Android 12+ (API 31+) where hardware
- * blur is supported without stalling older devices.
+ * Applies smooth RenderEffect blur-to-sharp only on Android 12+ (API 31+).
  */
 fun Modifier.progressiveBlur(radius: Dp): Modifier {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && radius > 0.dp) {
@@ -145,14 +292,90 @@ fun Modifier.progressiveBlur(radius: Dp): Modifier {
 }
 
 /**
+ * Reusable spring-driven drag-to-dismiss bottom sheet container for consistent Liquid Glass sheets.
+ */
+@Composable
+fun DraggableGlassSheetScrim(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (dragModifier: Modifier) -> Unit,
+) {
+    val glass = NoiruseThemeTokens.glass
+    val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val dragOffsetY = remember { Animatable(0f) }
+    val dismissThresholdPx = with(density) { 110.dp.toPx() }
+
+    val dragModifier = Modifier
+        .offset { IntOffset(0, dragOffsetY.value.roundToInt().coerceAtLeast(0)) }
+        .pointerInput(Unit) {
+            detectVerticalDragGestures(
+                onDragEnd = {
+                    if (dragOffsetY.value >= dismissThresholdPx) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDismiss()
+                    } else {
+                        scope.launch {
+                            dragOffsetY.animateTo(0f, NoiruseMotion.sheetSpring())
+                        }
+                    }
+                },
+                onDragCancel = {
+                    scope.launch { dragOffsetY.animateTo(0f, NoiruseMotion.sheetSpring()) }
+                },
+                onVerticalDrag = { change, dragAmount ->
+                    val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                    if (next > 0f) change.consume()
+                    scope.launch { dragOffsetY.snapTo(next) }
+                },
+            )
+        }
+
+    LaunchedEffect(Unit) { dragOffsetY.snapTo(0f) }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(glass.glassScrim)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        content(dragModifier)
+    }
+}
+
+@Composable
+fun SheetGrabHandle(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .width(38.dp)
+            .height(4.dp)
+            .clip(RoundedCornerShape(50))
+            .background(
+                androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+            ),
+    )
+}
+
+/**
  * Returns a high-contrast foreground color (icon/text) suitable for rendering on top of
  * an optional dynamically sampled webpage background color.
  */
 @Composable
 fun glassContentColor(pageTintColor: Color?): Color {
     val glass = NoiruseThemeTokens.glass
+    val contrast = NoiruseThemeTokens.glassConfig.increaseContrast
     return if (pageTintColor != null) {
-        if (pageTintColor.luminance() < 0.45f) Color(0xFFF5F7FB) else Color(0xFF10131A)
+        if (pageTintColor.luminance() < 0.45f) {
+            if (contrast) Color.White else Color(0xFFF5F7FB)
+        } else {
+            if (contrast) Color.Black else Color(0xFF10131A)
+        }
     } else {
         glass.iconPrimary
     }
@@ -161,9 +384,14 @@ fun glassContentColor(pageTintColor: Color?): Color {
 @Composable
 fun glassMutedContentColor(pageTintColor: Color?): Color {
     val glass = NoiruseThemeTokens.glass
+    val contrast = NoiruseThemeTokens.glassConfig.increaseContrast
     return if (pageTintColor != null) {
-        if (pageTintColor.luminance() < 0.45f) Color(0xB8F5F7FB) else Color(0x9910131A)
+        if (pageTintColor.luminance() < 0.45f) {
+            Color(0xFFF5F7FB).copy(alpha = if (contrast) 0.88f else 0.72f)
+        } else {
+            Color(0xFF10131A).copy(alpha = if (contrast) 0.84f else 0.62f)
+        }
     } else {
-        glass.iconPrimary.copy(alpha = 0.68f)
+        glass.iconPrimary.copy(alpha = if (contrast) 0.86f else 0.70f)
     }
 }

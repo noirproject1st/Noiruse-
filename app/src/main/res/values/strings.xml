@@ -413,4 +413,31 @@
     <string name="toast_translate_failed">On-device model unavailable — opening web translator</string>
     <string name="swipe_to_close_hint">Swipe card sideways to close</string>
     <string name="toolbar_restore_desc">Show browser toolbar</string>
+
+    <!-- Liquid Glass & Fast Downloads -->
+    <string name="settings_liquid_glass_title">Liquid Glass</string>
+    <string name="settings_liquid_glass_ultra_clear">Ultra Clear</string>
+    <string name="settings_liquid_glass_fully_tinted">Fully Tinted</string>
+    <string name="settings_liquid_glass_preview">Live glass preview</string>
+    <string name="settings_reduce_transparency">Reduce Transparency</string>
+    <string name="settings_reduce_transparency_sub">Use solid tinted surfaces for easier reading</string>
+    <string name="settings_increase_contrast">Increase Contrast</string>
+    <string name="settings_increase_contrast_sub">Stronger edges and higher text contrast</string>
+    <string name="start_edit_button">Edit</string>
+    <string name="start_privacy_card_title">Privacy Report</string>
+    <string name="start_privacy_card_empty">No trackers blocked yet</string>
+    <string name="start_privacy_card_count">%1$d trackers blocked</string>
+    <string name="start_privacy_card_single">1 tracker blocked</string>
+    <string name="menu_settings">Settings</string>
+    <string name="menu_privacy_report">Privacy Report</string>
+    <string name="menu_theme_mode">Theme: %1$s</string>
+    <string name="download_cancel">Cancel</string>
+    <string name="download_status_cancelled">Cancelled</string>
+    <string name="download_status_waiting_network">Waiting for network…</string>
+    <string name="download_channel_name">Noiruse Downloads</string>
+    <string name="download_channel_desc">Shows live download progress, speed, and pause/resume controls</string>
+    <string name="download_eta_remaining">%1$s left</string>
+    <string name="download_size_mismatch">Downloaded file size did not match server</string>
+    <string name="download_parts_badge">%1$d× parallel</string>
+    <string name="settings_blur_honest_note">Real backdrop blur runs over the Start Page wallpaper via Haze. Android WebView renders in a separate surface, so live webpages use dynamic top &amp; bottom page-color translucent glass instead of frame capture.</string>
 </resources>

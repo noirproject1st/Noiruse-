@@ -157,29 +157,78 @@ object PageToolsScripts {
         return result
     }
 
+    data class SampledPageColors(
+        val topArgb: Int? = null,
+        val bottomArgb: Int? = null,
+    )
+
     /**
-     * Samples the webpage's <meta name="theme-color"> or effective background color so the
-     * floating Liquid Glass bottom bar and system status bar match the website naturally.
+     * Samples both the top (status bar area) and bottom (behind bottom toolbar) webpage colors
+     * so dark/light sites like AI Studio, YouTube, or Facebook blend seamlessly edge-to-edge.
      */
-    val SAMPLE_PAGE_COLOR_JS: String = """
+    val SAMPLE_PAGE_COLORS_JS: String = """
         (function() {
           try {
-            var meta = document.querySelector('meta[name="theme-color"]');
-            if (meta && meta.content && meta.content.trim()) {
-              return meta.content.trim();
+            function isOpaque(c) {
+              if (!c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)') return false;
+              var m = c.match(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)/i);
+              if (m && parseFloat(m[1]) < 0.35) return false;
+              return true;
+            }
+            function sampleAt(x, y) {
+              var el = document.elementFromPoint(x, y);
+              var guard = 0;
+              while (el && guard < 12) {
+                var c = getComputedStyle(el).backgroundColor || '';
+                if (isOpaque(c)) return c;
+                el = el.parentElement;
+                guard++;
+              }
+              return '';
             }
             function effectiveBg(el) {
               if (!el) return '';
               var c = getComputedStyle(el).backgroundColor || '';
-              if (!c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)') return '';
-              return c;
+              return isOpaque(c) ? c : '';
             }
-            return effectiveBg(document.body) || effectiveBg(document.documentElement) || '';
+            var w = Math.max(window.innerWidth || 0, 1);
+            var h = Math.max(window.innerHeight || 0, 1);
+            var meta = document.querySelector('meta[name="theme-color"]');
+            var metaColor = (meta && meta.content && meta.content.trim()) ? meta.content.trim() : '';
+            var bodyBg = effectiveBg(document.body) || effectiveBg(document.documentElement) || '';
+            var topColor = sampleAt(Math.floor(w * 0.5), 6) || metaColor || bodyBg;
+            var bottomColor = sampleAt(Math.floor(w * 0.5), Math.max(h - 8, 6)) || bodyBg || metaColor;
+            return JSON.stringify({ top: topColor || '', bottom: bottomColor || '' });
           } catch (e) {
-            return '';
+            return JSON.stringify({ top: '', bottom: '' });
           }
         })();
     """.trimIndent()
+
+    val SAMPLE_PAGE_COLOR_JS: String = SAMPLE_PAGE_COLORS_JS
+
+    fun parseSampledPageColors(rawEvaluateResult: String?): SampledPageColors {
+        if (rawEvaluateResult.isNullOrBlank() || rawEvaluateResult == "null") return SampledPageColors()
+        val unwrapped = runCatching {
+            if (rawEvaluateResult.startsWith("\"") && rawEvaluateResult.endsWith("\"")) {
+                JSONArray("[$rawEvaluateResult]").getString(0)
+            } else {
+                rawEvaluateResult
+            }
+        }.getOrNull()?.trim().orEmpty()
+        if (unwrapped.isBlank()) return SampledPageColors()
+        return runCatching {
+            if (unwrapped.startsWith("{")) {
+                val obj = JSONObject(unwrapped)
+                val top = parseSampledColorArgb(obj.optString("top"))
+                val bottom = parseSampledColorArgb(obj.optString("bottom")) ?: top
+                SampledPageColors(topArgb = top ?: bottom, bottomArgb = bottom)
+            } else {
+                val single = parseSampledColorArgb(unwrapped)
+                SampledPageColors(topArgb = single, bottomArgb = single)
+            }
+        }.getOrDefault(SampledPageColors())
+    }
 
     fun parseSampledColorArgb(rawEvaluateResult: String?): Int? {
         if (rawEvaluateResult.isNullOrBlank() || rawEvaluateResult == "null") return null

@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -32,15 +34,21 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BrowserGeneralSettings
@@ -48,6 +56,8 @@ import com.example.data.BrowserPreferences
 import com.example.data.SearchEngine
 import com.example.data.ThemeMode
 import com.example.ui.theme.NoiruseThemeTokens
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 @Composable
 fun SettingsSheet(
@@ -68,30 +78,41 @@ fun SettingsSheet(
     onOpenSitePermissions: () -> Unit,
     onOpenClearData: () -> Unit,
     onDismiss: () -> Unit,
+    onSetLiquidGlassIntensity: (Float) -> Unit = {},
+    onToggleReduceTransparency: (Boolean) -> Unit = {},
+    onToggleIncreaseContrast: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val glass = NoiruseThemeTokens.glass
+    val glassConfig = NoiruseThemeTokens.glassConfig
 
-    Box(
-        modifier = modifier
-            .background(glass.glassScrim)
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    DraggableGlassSheetScrim(
+        onDismiss = onDismiss,
+        modifier = modifier,
+    ) { dragModifier ->
         LiquidGlassSurface(
-            modifier = Modifier
+            modifier = dragModifier
                 .widthIn(max = 540.dp)
                 .fillMaxWidth()
-                .heightIn(max = 640.dp)
+                .heightIn(max = 680.dp)
                 .navigationBarsPadding()
                 .padding(14.dp)
-                .clickable(enabled = false, onClick = {})
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                )
                 .testTag("settings_sheet"),
             shape = RoundedCornerShape(30.dp),
             strong = true,
             elevation = 20.dp,
         ) {
-            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+                SheetGrabHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 8.dp),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -112,9 +133,117 @@ fun SettingsSheet(
                 }
 
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.testTag("settings_list"),
                 ) {
+                    item(key = "liquid_glass") {
+                        val previewHaze = rememberHazeState()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(glass.glassFillInput, RoundedCornerShape(20.dp))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_liquid_glass_title),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+
+                            // Live interactive glass preview over a colorful mini swatch with real Haze blur
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(78.dp)
+                                    .clip(RoundedCornerShape(18.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .hazeSource(previewHaze)
+                                        .background(
+                                            Brush.linearGradient(
+                                                colors = listOf(
+                                                    Color(0xFF0A84FF),
+                                                    Color(0xFFBF5AF2),
+                                                    Color(0xFFFF375F),
+                                                    Color(0xFFFF9F0A),
+                                                ),
+                                            ),
+                                        ),
+                                )
+                                CompositionLocalProvider(LocalNoiruseHazeState provides previewHaze) {
+                                    LiquidGlassSurface(
+                                        shape = RoundedCornerShape(50),
+                                        elevation = 10.dp,
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .height(44.dp)
+                                            .testTag("settings_glass_preview"),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.settings_liquid_glass_preview),
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (glass.isDark) Color.White else Color(0xFF0F1522),
+                                            modifier = Modifier.padding(horizontal = 22.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            Slider(
+                                value = glassConfig.intensity.coerceIn(0f, 1f),
+                                onValueChange = onSetLiquidGlassIntensity,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_glass_slider"),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_liquid_glass_ultra_clear),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_liquid_glass_fully_tinted),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            SettingsToggleRow(
+                                title = stringResource(R.string.settings_reduce_transparency),
+                                subtitle = stringResource(R.string.settings_reduce_transparency_sub),
+                                checked = glassConfig.reduceTransparency,
+                                tag = "settings_toggle_reduce_transparency",
+                                onCheckedChange = onToggleReduceTransparency,
+                            )
+                            SettingsToggleRow(
+                                title = stringResource(R.string.settings_increase_contrast),
+                                subtitle = stringResource(R.string.settings_increase_contrast_sub),
+                                checked = glassConfig.increaseContrast,
+                                tag = "settings_toggle_increase_contrast",
+                                onCheckedChange = onToggleIncreaseContrast,
+                            )
+                        }
+                    }
+
                     item(key = "search_engine") {
                         Text(
                             text = stringResource(R.string.settings_search_engine),
@@ -304,12 +433,17 @@ fun SettingsSheet(
                                 .fillMaxWidth()
                                 .background(glass.accentSoft, RoundedCornerShape(16.dp))
                                 .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.settings_limitations_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_blur_honest_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = stringResource(R.string.settings_limitations_body),

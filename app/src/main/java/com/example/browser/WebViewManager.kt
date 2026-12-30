@@ -90,6 +90,14 @@ interface WebViewCallbacks {
         userAgent: String?,
         contentDisposition: String?,
         mimeType: String?,
+        referer: String? = null,
+    ) {}
+    fun onBlobOrDataDownload(
+        tabId: String,
+        isPrivate: Boolean,
+        dataUrl: String,
+        suggestedName: String,
+        mimeType: String?,
     ) {}
     fun onFindResult(
         tabId: String,
@@ -98,6 +106,9 @@ interface WebViewCallbacks {
         isDoneCounting: Boolean,
     ) {}
     fun onPageColorSampled(tabId: String, colorArgb: Int?) {}
+    fun onPageColorsSampled(tabId: String, topArgb: Int?, bottomArgb: Int?) {
+        onPageColorSampled(tabId, topArgb ?: bottomArgb)
+    }
     fun onElementHidden(tabId: String, url: String, selector: String) {}
 }
 
@@ -305,8 +316,9 @@ class WebViewManager(
         runOnMain {
             val view = getExisting(tabId) ?: return@runOnMain
             runCatching {
-                view.evaluateJavascript(PageToolsScripts.SAMPLE_PAGE_COLOR_JS) { raw ->
-                    callbacks.onPageColorSampled(tabId, PageToolsScripts.parseSampledColorArgb(raw))
+                view.evaluateJavascript(PageToolsScripts.SAMPLE_PAGE_COLORS_JS) { raw ->
+                    val colors = PageToolsScripts.parseSampledPageColors(raw)
+                    callbacks.onPageColorsSampled(tabId, colors.topArgb, colors.bottomArgb)
                 }
             }
         }
@@ -820,6 +832,18 @@ class WebViewManager(
                         }
                     }
                 }
+
+                @JavascriptInterface
+                fun onBlobDataReady(dataUrl: String?, suggestedName: String?, mimeType: String?) {
+                    val safeData = dataUrl?.trim().orEmpty()
+                    if (safeData.isEmpty()) return
+                    val safeName = suggestedName?.trim().orEmpty().ifBlank { "download" }
+                    mainHandler.post {
+                        if (isLive(tabId, webView)) {
+                            callbacks.onBlobOrDataDownload(tabId, isPrivate, safeData, safeName, mimeType)
+                        }
+                    }
+                }
             },
             "NoirBrowserBridge",
         )
@@ -915,6 +939,40 @@ class WebViewManager(
             if (!isLive(tabId, webView)) return@setDownloadListener
             val safeUrl = url?.trim().orEmpty()
             if (safeUrl.isBlank()) return@setDownloadListener
+            val referer = currentTabUrls[tabId]
+            val guessed = runCatching {
+                android.webkit.URLUtil.guessFileName(safeUrl, contentDisposition, mimeType)
+            }.getOrNull().orEmpty().ifBlank { "download" }
+            if (safeUrl.startsWith("blob:", ignoreCase = true)) {
+                val safeBlobJs = org.json.JSONObject.quote(safeUrl)
+                val safeNameJs = org.json.JSONObject.quote(guessed)
+                val safeMimeJs = org.json.JSONObject.quote(mimeType.orEmpty())
+                runCatching {
+                    webView.evaluateJavascript(
+                        """
+                        (function() {
+                          fetch($safeBlobJs).then(function(r) { return r.blob(); }).then(function(b) {
+                            var reader = new FileReader();
+                            reader.onloadend = function() {
+                              if (window.NoirBrowserBridge && window.NoirBrowserBridge.onBlobDataReady) {
+                                window.NoirBrowserBridge.onBlobDataReady(reader.result, $safeNameJs, b.type || $safeMimeJs);
+                              }
+                            };
+                            reader.readAsDataURL(b);
+                          }).catch(function(){});
+                        })();
+                        """.trimIndent(),
+                        null,
+                    )
+                }
+                return@setDownloadListener
+            }
+            if (safeUrl.startsWith("data:", ignoreCase = true)) {
+                mainHandler.post {
+                    callbacks.onBlobOrDataDownload(tabId, isPrivate, safeUrl, guessed, mimeType)
+                }
+                return@setDownloadListener
+            }
             mainHandler.post {
                 callbacks.onDownloadRequested(
                     tabId = tabId,
@@ -923,6 +981,7 @@ class WebViewManager(
                     userAgent = userAgent,
                     contentDisposition = contentDisposition,
                     mimeType = mimeType,
+                    referer = referer,
                 )
             }
         }
@@ -1058,6 +1117,13 @@ class WebViewManager(
                 }
             }
             samplePageColor(tabId)
+            // Re-sample shortly after finish for SPAs (e.g. AI Studio, YouTube, Facebook)
+            mainHandler.postDelayed({
+                if (isLive(tabId, view)) samplePageColor(tabId)
+            }, 600L)
+            mainHandler.postDelayed({
+                if (isLive(tabId, view)) samplePageColor(tabId)
+            }, 1800L)
             callbacks.onPageFinished(
                 tabId = tabId,
                 url = safeUrl,

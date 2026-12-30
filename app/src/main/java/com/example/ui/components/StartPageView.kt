@@ -1,18 +1,10 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,29 +21,21 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BrightnessAuto
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -71,7 +54,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -86,10 +68,18 @@ import com.example.data.HistoryEntryEntity
 import com.example.data.StartWallpaper
 import com.example.data.ThemeMode
 import com.example.ui.theme.NoiruseThemeTokens
+import com.example.ui.theme.staggeredAppear
 import com.example.util.UrlResolver
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import java.io.File
 import kotlin.math.abs
 
+/**
+ * Clean iOS-Safari-style Liquid Glass Start Page backed by real Haze 2.2 backdrop blur over the
+ * chosen wallpaper. Top utility buttons (Privacy Report, Settings, Theme cycle) live in the "•••"
+ * menu so nothing crowds or clips at the screen edges, and a small "Edit" pill sits at the bottom.
+ */
 @Composable
 fun StartPageView(
     themeMode: ThemeMode,
@@ -99,8 +89,9 @@ fun StartPageView(
     showFrequentlyVisited: Boolean = true,
     favorites: List<BookmarkEntity> = emptyList(),
     frequentlyVisited: List<HistoryEntryEntity> = emptyList(),
-    onSelectThemeMode: (ThemeMode) -> Unit,
-    onFocusSearch: () -> Unit,
+    totalTrackersBlocked: Int = 0,
+    onSelectThemeMode: (ThemeMode) -> Unit = {},
+    onFocusSearch: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     onAddFavorite: (url: String, title: String) -> Unit = { _, _ -> },
     onRemoveFavorite: (String) -> Unit = {},
@@ -113,6 +104,7 @@ fun StartPageView(
 ) {
     val glass = NoiruseThemeTokens.glass
     val haptics = LocalHapticFeedback.current
+    val hazeState = rememberHazeState()
     var showAddFavoriteDialog by remember { mutableStateOf(false) }
 
     val defaultBackdropRes = if (glass.isDark) {
@@ -141,507 +133,495 @@ fun StartPageView(
         null
     }
 
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (wallpaperModel != null) {
-            AsyncImage(
-                model = wallpaperModel,
-                contentDescription = null,
-                placeholder = previewPainter,
-                error = previewPainter,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            // Atmospheric readability scrim
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = if (glass.isDark) {
-                                listOf(
-                                    Color(0x6606090F),
-                                    Color(0x4406090F),
-                                    Color(0xBB070A10),
-                                )
-                            } else {
-                                listOf(
-                                    Color(0x44FFFFFF),
-                                    Color(0x22F3F6FC),
-                                    Color(0x99EDF2FA),
-                                )
-                            },
-                        ),
-                    ),
-            )
-        }
+    val isWallpaperBright = wallpaper == StartWallpaper.SAND ||
+        (!glass.isDark && wallpaper != StartWallpaper.AURORA)
+    val headingColor = if (isWallpaperBright && !glass.isDark) {
+        Color(0xFF0E131D)
+    } else if (wallpaper == StartWallpaper.AURORA) {
+        Color(0xFFF6F8FD)
+    } else {
+        MaterialTheme.colorScheme.onBackground
+    }
+    val subheadingColor = headingColor.copy(alpha = 0.72f)
 
-        LazyColumn(
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        // Wallpaper + subtle readability gradient marked as the Haze blur source.
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = 12.dp,
-                bottom = 148.dp,
-            ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(22.dp),
+                .hazeSource(state = hazeState),
         ) {
-            // Top bar: sleek iOS-26-inspired Customize pill + evenly spaced glass circles
-            item(key = "top_controls") {
-                Row(
+            if (wallpaperModel != null) {
+                AsyncImage(
+                    model = wallpaperModel,
+                    contentDescription = null,
+                    placeholder = previewPainter,
+                    error = previewPainter,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 600.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LiquidGlassSurface(
-                        shape = RoundedCornerShape(50),
-                        elevation = 8.dp,
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(50))
-                            .clickable(
-                                role = Role.Button,
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onOpenCustomize()
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = if (glass.isDark) {
+                                    listOf(
+                                        Color(0x5205080E),
+                                        Color(0x28060912),
+                                        Color(0x99060910),
+                                    )
+                                } else {
+                                    listOf(
+                                        Color(0x24FFFFFF),
+                                        Color(0x14F2F6FF),
+                                        Color(0x66E7EEF9),
+                                    )
                                 },
-                            )
-                            .testTag("start_customize_button"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = stringResource(R.string.start_customize),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.start_customize),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                            ),
+                        ),
+                )
+            } else {
+                // Minimal wallpaper still gives soft depth so glass edges stay distinct
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = if (glass.isDark) {
+                                    listOf(Color(0xFF0C1220), Color(0xFF141D31), Color(0xFF0B0F1A))
+                                } else {
+                                    listOf(Color(0xFFDDE7F7), Color(0xFFEDF2FA), Color(0xFFD6E2F5))
+                                },
+                            ),
+                        ),
+                )
+            }
+        }
 
+        CompositionLocalProvider(LocalNoiruseHazeState provides hazeState) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .testTag("start_page_list"),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 34.dp,
+                    bottom = 128.dp,
+                ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                // Clean Safari-style app mark + title header
+                item(key = "header") {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp)
+                            .staggeredAppear(index = 0),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         LiquidGlassSurface(
-                            shape = CircleShape,
-                            elevation = 8.dp,
-                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(44.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            elevation = 10.dp,
+                        ) {
+                            AsyncImage(
+                                model = R.drawable.ic_noiruse_mark_1798477373219,
+                                contentDescription = stringResource(R.string.app_name),
+                                placeholder = logoPreviewPainter,
+                                error = logoPreviewPainter,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(14.dp)),
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.start_title),
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                            color = headingColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                if (isPrivateMode) {
+                    item(key = "private_mode_notice") {
+                        LiquidGlassSurface(
+                            shape = RoundedCornerShape(24.dp),
+                            strong = true,
+                            elevation = 10.dp,
+                            borderHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                             modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp)
+                                .staggeredAppear(index = 1)
+                                .testTag("start_private_banner"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.private_mode_badge),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.private_mode_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Favorites icon grid
+                if (showFavorites) {
+                    item(key = "favorites_section") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp)
+                                .staggeredAppear(index = 1)
+                                .testTag("start_favorites_section"),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.start_favorites_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = headingColor,
+                            )
+                            val chunked = remember(favorites) { favorites.chunked(4) }
+                            if (favorites.isEmpty()) {
+                                LiquidGlassSurface(
+                                    shape = RoundedCornerShape(24.dp),
+                                    elevation = 10.dp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.start_favorites_empty),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = subheadingColor,
+                                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                        )
+                                        AddFavoriteTile(onClick = { showAddFavoriteDialog = true })
+                                    }
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    chunked.forEachIndexed { rowIdx, rowItems ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            rowItems.forEach { fav ->
+                                                FavoriteTile(
+                                                    bookmark = fav,
+                                                    labelColor = headingColor,
+                                                    onClick = { onOpenUrl(fav.url) },
+                                                    onRemove = { onRemoveFavorite(fav.id) },
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                            val isLastRow = rowIdx == chunked.lastIndex
+                                            if (isLastRow && rowItems.size < 4) {
+                                                Box(
+                                                    modifier = Modifier.weight(1f),
+                                                    contentAlignment = Alignment.TopCenter,
+                                                ) {
+                                                    AddFavoriteTile(
+                                                        labelColor = subheadingColor,
+                                                        onClick = { showAddFavoriteDialog = true },
+                                                    )
+                                                }
+                                                repeat(4 - rowItems.size - 1) {
+                                                    Spacer(modifier = Modifier.weight(1f))
+                                                }
+                                            } else if (rowItems.size < 4) {
+                                                repeat(4 - rowItems.size) {
+                                                    Spacer(modifier = Modifier.weight(1f))
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (favorites.size % 4 == 0) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.weight(1f),
+                                                contentAlignment = Alignment.TopCenter,
+                                            ) {
+                                                AddFavoriteTile(
+                                                    labelColor = subheadingColor,
+                                                    onClick = { showAddFavoriteDialog = true },
+                                                )
+                                            }
+                                            repeat(3) { Spacer(modifier = Modifier.weight(1f)) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Frequently Visited glass card (real visits only)
+                if (showFrequentlyVisited && frequentlyVisited.isNotEmpty()) {
+                    item(key = "frequent_section") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp)
+                                .staggeredAppear(index = 2)
+                                .testTag("start_frequent_section"),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.start_frequently_visited_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = headingColor,
+                            )
+                            LiquidGlassSurface(
+                                shape = RoundedCornerShape(24.dp),
+                                elevation = 10.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                    frequentlyVisited.take(6).forEachIndexed { idx, entry ->
+                                        if (idx > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp)
+                                                    .height(0.6.dp)
+                                                    .background(glass.glassDivider),
+                                            )
+                                        }
+                                        val host = UrlResolver.displayHost(entry.url)
+                                        val monogram = host.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
+                                        val badgeColor = monogramColor(host)
+                                        val rowInteraction = remember { MutableInteractionSource() }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .liquidPress(rowInteraction, pressedScale = 0.98f)
+                                                .clickable(
+                                                    interactionSource = rowInteraction,
+                                                    indication = null,
+                                                    onClick = {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onOpenUrl(entry.url)
+                                                    },
+                                                )
+                                                .padding(horizontal = 14.dp, vertical = 11.dp)
+                                                .testTag("frequent_item_${entry.id}"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(badgeColor.copy(alpha = 0.24f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = monogram,
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = badgeColor,
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = entry.title.ifBlank { host },
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = headingColor,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = host,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = subheadingColor,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Text(
+                                                text = if (entry.visitCount == 1) {
+                                                    stringResource(R.string.start_visit_count_single)
+                                                } else {
+                                                    stringResource(R.string.start_visit_count, entry.visitCount)
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = subheadingColor,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Privacy Report glass card (real blocked tracker count)
+                item(key = "privacy_report_card") {
+                    val privacyInteraction = remember { MutableInteractionSource() }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp)
+                            .staggeredAppear(index = 3),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.start_privacy_card_title),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = headingColor,
+                        )
+                        LiquidGlassSurface(
+                            shape = RoundedCornerShape(24.dp),
+                            elevation = 10.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidPress(privacyInteraction, pressedScale = 0.97f)
+                                .clip(RoundedCornerShape(24.dp))
                                 .clickable(
+                                    interactionSource = privacyInteraction,
+                                    indication = null,
                                     role = Role.Button,
                                     onClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onOpenPrivacyReport()
                                     },
                                 )
-                                .testTag("start_privacy_button"),
+                                .testTag("start_privacy_card"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = stringResource(R.string.privacy_report_title),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(21.dp),
-                            )
-                        }
-
-                        LiquidGlassSurface(
-                            shape = CircleShape,
-                            elevation = 8.dp,
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(
-                                    role = Role.Button,
-                                    onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onOpenSettings()
-                                    },
-                                )
-                                .testTag("start_settings_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = stringResource(R.string.settings_title),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(21.dp),
-                            )
-                        }
-
-                        ThemeModeCycleButton(
-                            currentMode = themeMode,
-                            onSelect = { mode ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelectThemeMode(mode)
-                            },
-                        )
-                    }
-                }
-            }
-
-            if (isPrivateMode) {
-                item(key = "private_mode_notice") {
-                    LiquidGlassSurface(
-                        shape = RoundedCornerShape(24.dp),
-                        strong = true,
-                        elevation = 10.dp,
-                        borderHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 520.dp)
-                            .testTag("start_private_banner"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = stringResource(R.string.private_mode_badge),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(R.string.private_mode_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shield,
+                                        contentDescription = stringResource(R.string.start_privacy_card_title),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when (totalTrackersBlocked) {
+                                            0 -> stringResource(R.string.start_privacy_card_empty)
+                                            1 -> stringResource(R.string.start_privacy_card_single)
+                                            else -> stringResource(R.string.start_privacy_card_count, totalTrackersBlocked)
+                                        },
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = headingColor,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.privacy_report_title),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = subheadingColor,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = subheadingColor,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
                     }
                 }
-            }
 
-            // Compact Hero brand identity + Search CTA
-            item(key = "hero") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 420.dp)
-                        .padding(top = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    LiquidGlassSurface(
-                        modifier = Modifier.size(68.dp),
-                        shape = RoundedCornerShape(22.dp),
-                        strong = false,
-                        elevation = 16.dp,
-                    ) {
-                        AsyncImage(
-                            model = R.drawable.ic_noiruse_mark_1798477373219,
-                            contentDescription = stringResource(R.string.app_name),
-                            placeholder = logoPreviewPainter,
-                            error = logoPreviewPainter,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(22.dp)),
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Text(
-                        text = stringResource(R.string.start_title),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center,
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = stringResource(R.string.start_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    LiquidGlassSurface(
+                // Small centered Edit glass pill at the bottom (mirrors iOS Safari Start Page)
+                item(key = "edit_pill") {
+                    val editInteraction = remember { MutableInteractionSource() }
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable(
-                                role = Role.Button,
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onFocusSearch()
-                                },
-                            )
-                            .testTag("start_search_cta"),
-                        shape = RoundedCornerShape(50),
-                        elevation = 10.dp,
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .staggeredAppear(index = 4),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .padding(horizontal = 22.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.start_phase_hint),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Quick Library shortcuts row
-            item(key = "library_shortcuts") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp),
-                ) {
-                    val shortcuts = listOf(
-                        Triple(LibraryTab.BOOKMARKS, R.string.library_tab_bookmarks, Icons.Rounded.Bookmark),
-                        Triple(LibraryTab.READING_LIST, R.string.library_tab_reading_list, Icons.Rounded.MenuBook),
-                        Triple(LibraryTab.HISTORY, R.string.library_tab_history, Icons.Rounded.History),
-                        Triple(LibraryTab.OFFLINE, R.string.library_tab_offline, Icons.Rounded.DownloadDone),
-                    )
-                    items(shortcuts, key = { it.first.name }) { (tab, labelRes, icon) ->
                         LiquidGlassSurface(
                             shape = RoundedCornerShape(50),
-                            elevation = 6.dp,
+                            elevation = 8.dp,
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
+                                .height(48.dp)
+                                .liquidPress(editInteraction, pressedScale = 0.94f)
                                 .clip(RoundedCornerShape(50))
-                                .clickable {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onOpenLibraryTab(tab)
-                                }
-                                .testTag("start_shortcut_${tab.name.lowercase()}"),
+                                .clickable(
+                                    interactionSource = editInteraction,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenCustomize()
+                                    },
+                                )
+                                .testTag("start_edit_button"),
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .padding(horizontal = 14.dp),
+                                modifier = Modifier.padding(horizontal = 20.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Icon(
-                                    imageVector = icon,
+                                    imageVector = Icons.Rounded.Tune,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
-                                    text = stringResource(labelRes),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    text = stringResource(R.string.start_edit_button),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = headingColor,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Favorites Section
-            if (showFavorites) {
-                item(key = "favorites_section") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 600.dp)
-                            .testTag("start_favorites_section"),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.start_favorites_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        val chunked = remember(favorites) { favorites.chunked(4) }
-                        if (favorites.isEmpty()) {
-                            LiquidGlassSurface(
-                                shape = RoundedCornerShape(22.dp),
-                                elevation = 8.dp,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.start_favorites_empty),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f).padding(end = 12.dp),
-                                    )
-                                    AddFavoriteTile(
-                                        onClick = { showAddFavoriteDialog = true },
-                                    )
-                                }
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                chunked.forEachIndexed { rowIdx, rowItems ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        rowItems.forEach { fav ->
-                                            FavoriteTile(
-                                                bookmark = fav,
-                                                onClick = { onOpenUrl(fav.url) },
-                                                onRemove = { onRemoveFavorite(fav.id) },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                        val isLastRow = rowIdx == chunked.lastIndex
-                                        if (isLastRow && rowItems.size < 4) {
-                                            Box(
-                                                modifier = Modifier.weight(1f),
-                                                contentAlignment = Alignment.TopCenter,
-                                            ) {
-                                                AddFavoriteTile(
-                                                    onClick = { showAddFavoriteDialog = true },
-                                                )
-                                            }
-                                            repeat(4 - rowItems.size - 1) {
-                                                Spacer(modifier = Modifier.weight(1f))
-                                            }
-                                        } else if (rowItems.size < 4) {
-                                            repeat(4 - rowItems.size) {
-                                                Spacer(modifier = Modifier.weight(1f))
-                                            }
-                                        }
-                                    }
-                                }
-                                if (favorites.size % 4 == 0) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier.weight(1f),
-                                            contentAlignment = Alignment.TopCenter,
-                                        ) {
-                                            AddFavoriteTile(
-                                                onClick = { showAddFavoriteDialog = true },
-                                            )
-                                        }
-                                        repeat(3) { Spacer(modifier = Modifier.weight(1f)) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Frequently Visited Section (real visit records only — never fake seeded sites)
-            if (showFrequentlyVisited && frequentlyVisited.isNotEmpty()) {
-                item(key = "frequent_section") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 600.dp)
-                            .testTag("start_frequent_section"),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.start_frequently_visited_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        LiquidGlassSurface(
-                            shape = RoundedCornerShape(22.dp),
-                            elevation = 8.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                                frequentlyVisited.take(6).forEach { entry ->
-                                    val host = UrlResolver.displayHost(entry.url)
-                                    val monogram = host.firstOrNull()?.uppercaseChar()?.toString() ?: "W"
-                                    val badgeColor = monogramColor(host)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onOpenUrl(entry.url) }
-                                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                                            .testTag("frequent_item_${entry.id}"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(badgeColor.copy(alpha = 0.22f)),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = monogram,
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = badgeColor,
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = entry.title.ifBlank { host },
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = host,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        Text(
-                                            text = if (entry.visitCount == 1) {
-                                                stringResource(R.string.start_visit_count_single)
-                                            } else {
-                                                stringResource(R.string.start_visit_count, entry.visitCount)
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
                             }
                         }
                     }
@@ -666,6 +646,7 @@ fun StartPageView(
 @Composable
 private fun FavoriteTile(
     bookmark: BookmarkEntity,
+    labelColor: Color,
     onClick: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
@@ -675,12 +656,14 @@ private fun FavoriteTile(
     val monogram = label.firstOrNull()?.uppercaseChar()?.toString() ?: "S"
     val badgeColor = monogramColor(host)
     val removeLabel = stringResource(R.string.bookmark_remove_favorite)
+    val interaction = remember { MutableInteractionSource() }
     var menuOpen by remember { mutableStateOf(false) }
 
     Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
                 .clip(RoundedCornerShape(18.dp))
+                .liquidPress(interaction, pressedScale = 0.90f)
                 .semantics {
                     customActions = listOf(
                         CustomAccessibilityAction(removeLabel) {
@@ -690,6 +673,8 @@ private fun FavoriteTile(
                     )
                 }
                 .combinedClickable(
+                    interactionSource = interaction,
+                    indication = null,
                     onClick = onClick,
                     onLongClick = { menuOpen = true },
                 )
@@ -697,42 +682,39 @@ private fun FavoriteTile(
                 .testTag("favorite_tile_${bookmark.id}"),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(modifier = Modifier.size(60.dp)) {
-                LiquidGlassSurface(
-                    shape = RoundedCornerShape(18.dp),
-                    strong = true,
-                    elevation = 8.dp,
-                    modifier = Modifier.fillMaxSize(),
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(18.dp),
+                elevation = 8.dp,
+                modifier = Modifier.size(60.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(badgeColor.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(badgeColor.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = monogram,
-                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                            color = badgeColor,
-                        )
-                    }
+                    Text(
+                        text = monogram,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = badgeColor,
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f),
+                color = labelColor.copy(alpha = 0.92f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
         }
-        androidx.compose.material3.DropdownMenu(
+        DropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
         ) {
-            androidx.compose.material3.DropdownMenuItem(
+            DropdownMenuItem(
                 text = { Text(removeLabel) },
                 leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
                 onClick = {
@@ -745,18 +727,27 @@ private fun FavoriteTile(
 }
 
 @Composable
-private fun AddFavoriteTile(onClick: () -> Unit) {
+private fun AddFavoriteTile(
+    labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
+            .liquidPress(interaction, pressedScale = 0.90f)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
             .testTag("start_add_favorite_button"),
     ) {
         LiquidGlassSurface(
             shape = RoundedCornerShape(18.dp),
             elevation = 6.dp,
-            modifier = Modifier.size(56.dp),
+            modifier = Modifier.size(60.dp),
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
@@ -767,11 +758,13 @@ private fun AddFavoriteTile(onClick: () -> Unit) {
                 )
             }
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = stringResource(R.string.start_add_favorite),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = labelColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -786,77 +779,4 @@ private fun monogramColor(seed: String): Color {
         Color(0xFF64D2FF),
     )
     return palette[abs(seed.hashCode()) % palette.size]
-}
-
-@Composable
-private fun ThemeModeCycleButton(
-    currentMode: ThemeMode,
-    onSelect: (ThemeMode) -> Unit,
-) {
-    val glass = NoiruseThemeTokens.glass
-    val nextMode = when (currentMode) {
-        ThemeMode.AUTO -> ThemeMode.LIGHT
-        ThemeMode.LIGHT -> ThemeMode.DARK
-        ThemeMode.DARK -> ThemeMode.AUTO
-    }
-    val modeLabel = when (currentMode) {
-        ThemeMode.AUTO -> stringResource(R.string.theme_system)
-        ThemeMode.LIGHT -> stringResource(R.string.theme_light)
-        ThemeMode.DARK -> stringResource(R.string.theme_dark)
-    }
-    val toggleDesc = "${stringResource(R.string.theme_toggle_desc)}: $modeLabel"
-    val tint by animateColorAsState(
-        targetValue = if (currentMode == ThemeMode.AUTO) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "themeIconTint",
-    )
-
-    LiquidGlassSurface(
-        shape = CircleShape,
-        elevation = 8.dp,
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = { onSelect(nextMode) })
-            .semantics { contentDescription = toggleDesc }
-            .testTag("theme_mode_selector"),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(
-                    if (currentMode == ThemeMode.AUTO) glass.accentSoft else Color.Transparent,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedContent(
-                targetState = currentMode,
-                transitionSpec = {
-                    (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
-                        scaleIn(initialScale = 0.72f)) togetherWith
-                        (fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-                            scaleOut(targetScale = 0.72f))
-                },
-                label = "themeCycleIcon",
-            ) { mode ->
-                val icon: ImageVector = when (mode) {
-                    ThemeMode.AUTO -> Icons.Outlined.BrightnessAuto
-                    ThemeMode.LIGHT -> Icons.Outlined.LightMode
-                    ThemeMode.DARK -> Icons.Outlined.DarkMode
-                }
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-    }
 }
