@@ -1,4 +1,4 @@
-! Title: Noir Browser EasyList + EasyPrivacy Filter Subset
+! Title: Noiruse EasyList + EasyPrivacy Filter Subset
 ! Format: Adblock Plus / EasyList syntax (||domain^ and /path/ tokens)
 ! Category markers: [AD] and [TRACKER]
 

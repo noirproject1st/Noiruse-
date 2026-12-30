@@ -150,7 +150,7 @@ data class BrowserUiState(
     val isProfilesSheetOpen: Boolean = false,
     val isAutofillSheetOpen: Boolean = false,
     val isSettingsSheetOpen: Boolean = false,
-    // Noir Browser iOS 26 Liquid Glass UI state
+    // Noiruse iOS 26 Liquid Glass UI state
     val isMoreMenuOpen: Boolean = false,
     val isQuickPageMenuOpen: Boolean = false,
     val isPageMenuSheetOpen: Boolean = false,

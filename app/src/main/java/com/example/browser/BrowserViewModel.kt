@@ -2759,7 +2759,7 @@ class BrowserViewModel(
         _uiState.update { it.copy(isSettingsSheetOpen = false) }
     }
 
-    // --- Noir Browser iOS 26 Liquid Glass Menus & Features ---
+    // --- Noiruse iOS 26 Liquid Glass Menus & Features ---
 
     fun openMoreMenu() {
         _uiState.update {
@@ -2894,7 +2894,7 @@ class BrowserViewModel(
         val host = PrivacyRepository.normalizeHost(url)
         val blocked = _uiState.value.currentPageTrackersBlocked
         return buildString {
-            appendLine("Noir Browser — Website Issue Report")
+            appendLine("Noiruse — Website Issue Report")
             appendLine("URL: $url")
             appendLine("Host: $host")
             appendLine("Trackers blocked on page: $blocked")

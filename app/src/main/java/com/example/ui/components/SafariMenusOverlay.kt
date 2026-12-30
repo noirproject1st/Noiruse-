@@ -1,7 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,6 +13,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,6 +67,7 @@ import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -74,21 +79,29 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -96,6 +109,8 @@ import com.example.browser.SitePermissionKind
 import com.example.data.SitePermissionEntity
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.ConnectionSecurityInfo
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Right "•••" popup menu morphing directly out of the bottom-right circle button.
@@ -118,25 +133,40 @@ fun MoreMenuPopup(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val contentBlur by animateDpAsState(
+        targetValue = if (visible) 0.dp else 10.dp,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
+        label = "moreMenuBlur",
+    )
+
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+        enter = fadeIn(spring(dampingRatio = 0.90f, stiffness = 420f)) +
             scaleIn(
-                initialScale = 0.25f,
-                transformOrigin = TransformOrigin(0.92f, 0.96f),
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                initialScale = 0.16f,
+                transformOrigin = TransformOrigin(0.92f, 0.97f),
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
             ),
-        exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+        exit = fadeOut(spring(stiffness = 460f)) +
             scaleOut(
-                targetScale = 0.25f,
-                transformOrigin = TransformOrigin(0.92f, 0.96f),
+                targetScale = 0.16f,
+                transformOrigin = TransformOrigin(0.92f, 0.97f),
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
             ),
         modifier = modifier.fillMaxSize(),
     ) {
         val glass = NoiruseThemeTokens.glass
+        var sharpened by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { sharpened = true }
+        val activeBlur by animateDpAsState(
+            targetValue = if (sharpened && visible) 0.dp else 8.dp,
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
+            label = "moreMenuSharpen",
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.14f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -148,11 +178,12 @@ fun MoreMenuPopup(
                 shape = RoundedCornerShape(30.dp),
                 strong = true,
                 pageTintColor = pageTintColor,
-                elevation = 22.dp,
+                elevation = 24.dp,
                 modifier = Modifier
                     .navigationBarsPadding()
                     .padding(end = 14.dp, bottom = 74.dp)
                     .width(268.dp)
+                    .progressiveBlur(activeBlur)
                     .clickable(enabled = false, onClick = {})
                     .testTag("more_menu_popup"),
             ) {
@@ -277,25 +308,42 @@ fun QuickPageMenuPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val panelBlur by animateDpAsState(
+        targetValue = if (visible) 0.dp else 9.dp,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
+        label = "quickPanelBlur",
+    )
+
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+        enter = fadeIn(spring(dampingRatio = 0.90f, stiffness = 400f)) +
             scaleIn(
-                initialScale = 0.35f,
-                transformOrigin = TransformOrigin(0.22f, 0.96f),
-                animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+                initialScale = 0.28f,
+                transformOrigin = TransformOrigin(0.32f, 0.98f),
+                animationSpec = spring(dampingRatio = 0.74f, stiffness = 370f),
             ),
-        exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+        exit = fadeOut(spring(stiffness = 460f)) +
             scaleOut(
-                targetScale = 0.35f,
-                transformOrigin = TransformOrigin(0.22f, 0.96f),
+                targetScale = 0.28f,
+                transformOrigin = TransformOrigin(0.32f, 0.98f),
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
             ),
         modifier = modifier.fillMaxSize(),
     ) {
         val glass = NoiruseThemeTokens.glass
+        val darkPanelFill = Color(0xEC16181F)
+        val darkPanelFg = Color(0xFFF5F7FB)
+        var sharpened by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { sharpened = true }
+        val activeBlur by animateDpAsState(
+            targetValue = if (sharpened && visible) 0.dp else 8.dp,
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
+            label = "quickPanelSharpen",
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.30f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -306,17 +354,20 @@ fun QuickPageMenuPanel(
             LiquidGlassSurface(
                 shape = RoundedCornerShape(30.dp),
                 strong = true,
-                elevation = 22.dp,
+                fillOverride = darkPanelFill,
+                borderHighlightColor = Color(0x36FFFFFF),
+                elevation = 24.dp,
                 modifier = Modifier
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp)
                     .padding(bottom = 74.dp)
                     .widthIn(max = 380.dp)
                     .fillMaxWidth()
+                    .progressiveBlur(activeBlur)
                     .clickable(enabled = false, onClick = {})
                     .testTag("quick_page_menu_panel"),
             ) {
-                val fg = MaterialTheme.colorScheme.onSurface
+                val fg = darkPanelFg
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {
                     PopupMenuItemRow(
                         icon = Icons.Rounded.VisibilityOff,
@@ -465,18 +516,37 @@ fun FullPageMenuSheet(
     onTogglePinTab: () -> Unit,
     onUpdatePermission: (SitePermissionKind, Int) -> Unit,
     onDismiss: () -> Unit,
+    hiddenActionKeys: Set<String> = emptySet(),
+    onToggleActionVisibility: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInVertically(
+        enter = fadeIn(spring(stiffness = 400f)) + slideInVertically(
             initialOffsetY = { it / 2 },
-            animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
+            animationSpec = spring(dampingRatio = 0.80f, stiffness = 360f),
         ),
-        exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 }),
+        exit = fadeOut(spring(stiffness = 440f)) + slideOutVertically(
+            targetOffsetY = { it / 2 },
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+        ),
         modifier = modifier.fillMaxSize(),
     ) {
         val glass = NoiruseThemeTokens.glass
+        val density = LocalDensity.current
+        val haptics = LocalHapticFeedback.current
+        val scope = rememberCoroutineScope()
+        val dragOffsetY = remember { Animatable(0f) }
+        val dismissThresholdPx = with(density) { 120.dp.toPx() }
+        var isEditingMenu by remember { mutableStateOf(false) }
+
+        LaunchedEffect(visible) {
+            if (visible) {
+                dragOffsetY.snapTo(0f)
+                isEditingMenu = false
+            }
+        }
+
         val displayDomain = domain.ifBlank { "this site" }
         Box(
             modifier = Modifier
@@ -497,6 +567,7 @@ fun FullPageMenuSheet(
                     .widthIn(max = 580.dp)
                     .fillMaxWidth()
                     .heightIn(max = 680.dp)
+                    .offset { IntOffset(0, dragOffsetY.value.roundToInt().coerceAtLeast(0)) }
                     .clickable(enabled = false, onClick = {})
                     .testTag("full_page_menu_sheet"),
             ) {
@@ -506,37 +577,95 @@ fun FullPageMenuSheet(
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
-                    // Header with round X button & centered Page Menu title
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        IconButton(
-                            onClick = onDismiss,
+                    // Draggable header grab zone with round X button, centered Page Menu title, and working Edit button
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures(
+                                    onDragEnd = {
+                                        if (dragOffsetY.value >= dismissThresholdPx) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onDismiss()
+                                        } else {
+                                            scope.launch {
+                                                dragOffsetY.animateTo(
+                                                    0f,
+                                                    spring(dampingRatio = 0.72f, stiffness = 400f),
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        scope.launch {
+                                            dragOffsetY.animateTo(
+                                                0f,
+                                                spring(dampingRatio = 0.72f, stiffness = 400f),
+                                            )
+                                        }
+                                    },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                        if (next > 0f) change.consume()
+                                        scope.launch { dragOffsetY.snapTo(next) }
+                                    },
+                                )
+                            },
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .size(48.dp)
-                                .testTag("page_menu_close_button"),
-                        ) {
-                            Box(
+                                .align(Alignment.CenterHorizontally)
+                                .padding(bottom = 6.dp)
+                                .width(38.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)),
+                        )
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            IconButton(
+                                onClick = onDismiss,
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(glass.glassFillInput),
-                                contentAlignment = Alignment.Center,
+                                    .align(Alignment.CenterStart)
+                                    .size(48.dp)
+                                    .testTag("page_menu_close_button"),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = stringResource(R.string.action_close),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(18.dp),
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(glass.glassFillInput),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.action_close),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = stringResource(R.string.page_menu_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+
+                            TextButton(
+                                onClick = { isEditingMenu = !isEditingMenu },
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .height(48.dp)
+                                    .testTag("page_menu_edit_button"),
+                            ) {
+                                Text(
+                                    text = if (isEditingMenu) stringResource(R.string.nav_done) else "Edit",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }
-
-                        Text(
-                            text = stringResource(R.string.page_menu_title),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.align(Alignment.Center),
-                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -547,7 +676,7 @@ fun FullPageMenuSheet(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        // Group 1: Page Actions
+                        // Group 1: Page Actions (toggleable in real Edit mode, persisted by caller)
                         MenuSectionHeader(stringResource(R.string.page_section_actions))
                         MenuGroupedCard {
                             val trackerSubtitle = if (trackersBlockedOnPage <= 0) {
@@ -555,53 +684,95 @@ fun FullPageMenuSheet(
                             } else {
                                 stringResource(R.string.page_action_trackers_count, trackersBlockedOnPage)
                             }
-                            GroupedActionRow(
-                                icon = Icons.Rounded.Shield,
-                                title = stringResource(R.string.privacy_report_title),
-                                subtitle = trackerSubtitle,
-                                tag = "page_menu_privacy_report",
-                                onClick = {
-                                    onDismiss()
-                                    onOpenPrivacyReport()
-                                },
-                            )
-                            PopupDivider(glass.glassDivider)
-                            GroupedActionRow(
-                                icon = Icons.Rounded.UnfoldLess,
-                                title = stringResource(R.string.page_action_hide_toolbar),
-                                tag = "page_menu_hide_toolbar",
-                                onClick = onHideToolbar,
-                            )
-                            PopupDivider(glass.glassDivider)
-                            GroupedActionRow(
-                                icon = Icons.Rounded.DesktopWindows,
-                                title = stringResource(
-                                    if (isDesktopSite) R.string.mobile_site_request else R.string.desktop_site_request,
+                            val editableItems = listOf(
+                                Triple("privacy_report", Icons.Rounded.Shield, stringResource(R.string.privacy_report_title)),
+                                Triple("hide_toolbar", Icons.Rounded.UnfoldLess, stringResource(R.string.page_action_hide_toolbar)),
+                                Triple(
+                                    "desktop_site",
+                                    Icons.Rounded.DesktopWindows,
+                                    stringResource(if (isDesktopSite) R.string.mobile_site_request else R.string.desktop_site_request),
                                 ),
-                                tag = "page_menu_desktop_action",
-                                onClick = { onToggleDesktopSite(!isDesktopSite) },
+                                Triple("print", Icons.Rounded.Print, stringResource(R.string.page_action_print)),
+                                Triple("report_issue", Icons.Rounded.ChatBubbleOutline, stringResource(R.string.page_action_report_issue)),
+                                Triple("security", Icons.Rounded.Security, stringResource(R.string.page_action_connection_security)),
                             )
-                            PopupDivider(glass.glassDivider)
-                            GroupedActionRow(
-                                icon = Icons.Rounded.Print,
-                                title = stringResource(R.string.page_action_print),
-                                tag = "page_menu_print",
-                                onClick = onPrint,
-                            )
-                            PopupDivider(glass.glassDivider)
-                            GroupedActionRow(
-                                icon = Icons.Rounded.ChatBubbleOutline,
-                                title = stringResource(R.string.page_action_report_issue),
-                                tag = "page_menu_report_issue",
-                                onClick = onReportIssue,
-                            )
-                            PopupDivider(glass.glassDivider)
-                            GroupedActionRow(
-                                icon = Icons.Rounded.Security,
-                                title = stringResource(R.string.page_action_connection_security),
-                                tag = "page_menu_security_details",
-                                onClick = onOpenSecurityDetails,
-                            )
+                            val visibleItems = if (isEditingMenu) editableItems else editableItems.filter { it.first !in hiddenActionKeys }
+                            visibleItems.forEachIndexed { idx, (key, icon, title) ->
+                                if (idx > 0) PopupDivider(glass.glassDivider)
+                                if (isEditingMenu) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .clickable { onToggleActionVisibility(key) }
+                                            .padding(horizontal = 12.dp)
+                                            .testTag("page_menu_edit_row_$key"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(
+                                            checked = key !in hiddenActionKeys,
+                                            onCheckedChange = { onToggleActionVisibility(key) },
+                                        )
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Text(
+                                            text = title,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                } else {
+                                    when (key) {
+                                        "privacy_report" -> GroupedActionRow(
+                                            icon = icon,
+                                            title = title,
+                                            subtitle = trackerSubtitle,
+                                            tag = "page_menu_privacy_report",
+                                            onClick = {
+                                                onDismiss()
+                                                onOpenPrivacyReport()
+                                            },
+                                        )
+                                        "hide_toolbar" -> GroupedActionRow(
+                                            icon = icon,
+                                            title = title,
+                                            tag = "page_menu_hide_toolbar",
+                                            onClick = onHideToolbar,
+                                        )
+                                        "desktop_site" -> GroupedActionRow(
+                                            icon = icon,
+                                            title = title,
+                                            tag = "page_menu_desktop_action",
+                                            onClick = { onToggleDesktopSite(!isDesktopSite) },
+                                        )
+                                        "print" -> GroupedActionRow(
+                                            icon = icon,
+                                            title = title,
+                                            tag = "page_menu_print",
+                                            onClick = onPrint,
+                                        )
+                                        "report_issue" -> GroupedActionRow(
+                                            icon = icon,
+                                            title = title,
+                                            tag = "page_menu_report_issue",
+                                            onClick = onReportIssue,
+                                        )
+                                        "security" -> GroupedActionRow(
+                                            icon = icon,
+                                            title = title,
+                                            tag = "page_menu_security_details",
+                                            onClick = onOpenSecurityDetails,
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         // Group 2: Tab Actions

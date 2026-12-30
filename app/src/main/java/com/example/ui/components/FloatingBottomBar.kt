@@ -18,6 +18,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +74,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -208,6 +210,8 @@ fun FloatingBottomBar(
                     loadProgress = uiState.loadProgress,
                     canGoBack = uiState.canGoBack,
                     canGoForward = uiState.canGoForward,
+                    isQuickPageMenuOpen = uiState.isQuickPageMenuOpen,
+                    isMoreMenuOpen = uiState.isMoreMenuOpen,
                     tabCount = uiState.tabCount,
                     pageTintColor = pageTintColor,
                     onBack = {
@@ -252,6 +256,8 @@ private fun SingleFloatingLiquidRow(
     loadProgress: Float,
     canGoBack: Boolean,
     canGoForward: Boolean,
+    isQuickPageMenuOpen: Boolean,
+    isMoreMenuOpen: Boolean,
     tabCount: Int,
     pageTintColor: Color?,
     onBack: () -> Unit,
@@ -276,6 +282,34 @@ private fun SingleFloatingLiquidRow(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "capsuleLoadProgress",
     )
+    // Liquid bulge when the address capsule morphs into the Quick Page Menu panel
+    val capsuleScaleX by animateFloatAsState(
+        targetValue = if (isQuickPageMenuOpen) 1.035f else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 360f),
+        label = "capsuleBulgeX",
+    )
+    val capsuleScaleY by animateFloatAsState(
+        targetValue = if (isQuickPageMenuOpen) 1.10f else 1f,
+        animationSpec = spring(dampingRatio = 0.66f, stiffness = 360f),
+        label = "capsuleBulgeY",
+    )
+    // Liquid drop swell & stretch when the "•••" button morphs into its popup menu
+    val moreScaleX by animateFloatAsState(
+        targetValue = if (isMoreMenuOpen) 1.15f else 1f,
+        animationSpec = spring(dampingRatio = 0.64f, stiffness = 380f),
+        label = "moreSwellX",
+    )
+    val moreScaleY by animateFloatAsState(
+        targetValue = if (isMoreMenuOpen) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.64f, stiffness = 380f),
+        label = "moreSwellY",
+    )
+    val backInteraction = remember { MutableInteractionSource() }
+    val forwardInteraction = remember { MutableInteractionSource() }
+    val pageMenuInteraction = remember { MutableInteractionSource() }
+    val addressInteraction = remember { MutableInteractionSource() }
+    val reloadInteraction = remember { MutableInteractionSource() }
+    val moreInteraction = remember { MutableInteractionSource() }
 
     Row(
         modifier = Modifier
@@ -299,8 +333,10 @@ private fun SingleFloatingLiquidRow(
                 IconButton(
                     onClick = onBack,
                     enabled = canGoBack,
+                    interactionSource = backInteraction,
                     modifier = Modifier
                         .size(52.dp)
+                        .liquidPress(backInteraction, pressedScale = 0.88f)
                         .testTag("back_button"),
                 ) {
                     Icon(
@@ -319,8 +355,10 @@ private fun SingleFloatingLiquidRow(
                     IconButton(
                         onClick = onForward,
                         enabled = canGoForward,
+                        interactionSource = forwardInteraction,
                         modifier = Modifier
                             .size(48.dp)
+                            .liquidPress(forwardInteraction, pressedScale = 0.88f)
                             .testTag("forward_button"),
                     ) {
                         Icon(
@@ -338,11 +376,19 @@ private fun SingleFloatingLiquidRow(
         LiquidGlassSurface(
             shape = RoundedCornerShape(26.dp),
             pageTintColor = pageTintColor,
-            elevation = 16.dp,
-            borderHighlightColor = if (isPrivateMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else null,
+            elevation = if (isQuickPageMenuOpen) 22.dp else 16.dp,
+            borderHighlightColor = when {
+                isQuickPageMenuOpen -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                isPrivateMode -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                else -> null
+            },
             modifier = Modifier
                 .weight(1f)
                 .height(52.dp)
+                .graphicsLayer {
+                    scaleX = capsuleScaleX
+                    scaleY = capsuleScaleY
+                }
                 .offset { IntOffset(dragOffset.value.roundToInt(), 0) }
                 .pointerInput(tabCount) {
                     if (tabCount <= 1) return@pointerInput
@@ -383,12 +429,14 @@ private fun SingleFloatingLiquidRow(
                     if (!isOnStartPage) {
                         IconButton(
                             onClick = onOpenQuickPageMenu,
+                            interactionSource = pageMenuInteraction,
                             modifier = Modifier
                                 .size(48.dp)
+                                .liquidPress(pageMenuInteraction, pressedScale = 0.86f)
                                 .testTag("page_menu_icon_button"),
                         ) {
                             PageMenuGlyphIcon(
-                                color = contentColor,
+                                color = if (isQuickPageMenuOpen) MaterialTheme.colorScheme.primary else contentColor,
                                 contentDescription = stringResource(R.string.page_menu_desc),
                                 modifier = Modifier.size(20.dp),
                             )
@@ -402,7 +450,13 @@ private fun SingleFloatingLiquidRow(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clickable(role = Role.Button, onClick = onAddressBarTap)
+                            .liquidPress(addressInteraction, pressedScale = 0.96f)
+                            .clickable(
+                                interactionSource = addressInteraction,
+                                indication = null,
+                                role = Role.Button,
+                                onClick = onAddressBarTap,
+                            )
                             .testTag("address_bar"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -440,8 +494,10 @@ private fun SingleFloatingLiquidRow(
                     if (!isOnStartPage) {
                         IconButton(
                             onClick = onReloadOrStop,
+                            interactionSource = reloadInteraction,
                             modifier = Modifier
                                 .size(48.dp)
+                                .liquidPress(reloadInteraction, pressedScale = 0.86f)
                                 .testTag(if (isLoading) "stop_button" else "reload_button"),
                         ) {
                             Icon(
@@ -481,24 +537,35 @@ private fun SingleFloatingLiquidRow(
             }
         }
 
-        // Piece 3 (Right): Round "•••" glass button
+        // Piece 3 (Right): Round "•••" glass button that swells/stretches like a liquid drop when open
         LiquidGlassSurface(
             shape = CircleShape,
             pageTintColor = pageTintColor,
-            elevation = 16.dp,
-            borderHighlightColor = if (isPrivateMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else null,
-            modifier = Modifier.size(52.dp),
+            elevation = if (isMoreMenuOpen) 22.dp else 16.dp,
+            borderHighlightColor = when {
+                isMoreMenuOpen -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                isPrivateMode -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                else -> null
+            },
+            modifier = Modifier
+                .size(52.dp)
+                .graphicsLayer {
+                    scaleX = moreScaleX
+                    scaleY = moreScaleY
+                },
         ) {
             IconButton(
                 onClick = onOpenMoreMenu,
+                interactionSource = moreInteraction,
                 modifier = Modifier
                     .fillMaxSize()
+                    .liquidPress(moreInteraction, pressedScale = 0.86f)
                     .testTag("more_menu_button"),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreHoriz,
                     contentDescription = stringResource(R.string.more_menu_desc),
-                    tint = contentColor,
+                    tint = if (isMoreMenuOpen) MaterialTheme.colorScheme.primary else contentColor,
                     modifier = Modifier.size(24.dp),
                 )
             }

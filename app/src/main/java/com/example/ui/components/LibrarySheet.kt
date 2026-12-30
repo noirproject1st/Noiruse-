@@ -351,6 +351,20 @@ private fun BookmarksTabContent(
     onDelete: (String) -> Unit,
 ) {
     val glass = NoiruseThemeTokens.glass
+    var searchQuery by remember { mutableStateOf("") }
+    val filtered = remember(bookmarks, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            bookmarks
+        } else {
+            bookmarks.filter {
+                it.title.contains(q, ignoreCase = true) ||
+                    it.url.contains(q, ignoreCase = true) ||
+                    it.folder.contains(q, ignoreCase = true)
+            }
+        }
+    }
+
     if (bookmarks.isEmpty()) {
         LibraryEmptyState(
             icon = Icons.Rounded.Bookmark,
@@ -359,19 +373,50 @@ private fun BookmarksTabContent(
         )
         return
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(bookmarks, key = { it.id }) { item ->
-            val host = UrlResolver.displayHost(item.url)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(glass.glassFillInput.copy(alpha = 0.55f))
-                    .clickable { onOpenUrl(item.url) }
-                    .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-                    .testTag("bookmark_row_${item.id}"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            singleLine = true,
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = { searchQuery = "" },
+                        modifier = Modifier.testTag("bookmarks_search_clear"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.search_field_clear),
+                        )
+                    }
+                }
+            },
+            placeholder = { Text(stringResource(R.string.history_search_hint)) },
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("bookmarks_search_input"),
+        )
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(filtered, key = { it.id }) { item ->
+                val host = UrlResolver.displayHost(item.url)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(glass.glassFillInput.copy(alpha = 0.55f))
+                        .clickable { onOpenUrl(item.url) }
+                        .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                        .testTag("bookmark_row_${item.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 Icon(
                     imageVector = if (UrlResolver.isSecure(item.url)) Icons.Rounded.Lock else Icons.Rounded.Public,
                     contentDescription = null,
@@ -421,6 +466,7 @@ private fun BookmarksTabContent(
                 }
             }
         }
+    }
     }
 }
 

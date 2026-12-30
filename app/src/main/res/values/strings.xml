@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Noir Browser</string>
+    <string name="app_name">Noiruse</string>
     <string name="address_bar_placeholder">Search or enter website</string>
     <string name="address_bar_accessibility">Address bar</string>
     <string name="search_field_clear">Clear address</string>
@@ -20,7 +20,7 @@
     <string name="nav_close_tab">Close tab</string>
     <string name="nav_close_all_tabs">Close All</string>
 
-    <string name="start_title">Noir Browser</string>
+    <string name="start_title">Noiruse</string>
     <string name="start_subtitle">Clean, focused browsing. Enter a web address or search below to begin.</string>
     <string name="start_phase_hint">Tap the bar below to browse</string>
     <string name="new_tab_title">New Tab</string>
@@ -38,7 +38,7 @@
     <string name="offline_banner">No internet connection</string>
     <string name="slow_page_banner">This page is taking longer than usual…</string>
     <string name="error_no_internet_title">You\'re offline</string>
-    <string name="error_no_internet_body">Noir Browser cannot open this page because your device is not connected to the internet.</string>
+    <string name="error_no_internet_body">Noiruse cannot open this page because your device is not connected to the internet.</string>
     <string name="error_load_failed_title">Can\'t open this page</string>
     <string name="error_load_failed_body">The server could not be reached or took too long to respond.</string>
     <string name="error_ssl_title">Connection is not private</string>
@@ -170,7 +170,7 @@
     <string name="private_lock_body">Unlock with your device screen lock or biometrics to view private tabs.</string>
     <string name="private_lock_unlock">Unlock Private Tabs</string>
     <string name="private_lock_prompt_title">Unlock Private Browsing</string>
-    <string name="private_lock_prompt_subtitle">Confirm it\'s you to access private tabs in Noir Browser</string>
+    <string name="private_lock_prompt_subtitle">Confirm it\'s you to access private tabs in Noiruse</string>
     <string name="private_lock_switch_regular">Switch to Regular Tabs</string>
     <string name="private_lock_now">Lock Now</string>
     <string name="private_lock_unavailable">Set up a screen lock in device Settings to lock Private Browsing.</string>
@@ -200,7 +200,7 @@
     <string name="toast_popup_blocked">Pop-up blocked</string>
 
     <string name="error_fraud_title">Deceptive Website Warning</string>
-    <string name="error_fraud_default_body">Noir Browser stopped loading this page to help protect your passwords, personal info, or device.</string>
+    <string name="error_fraud_default_body">Noiruse stopped loading this page to help protect your passwords, personal info, or device.</string>
     <string name="error_fraud_back_safety">Go Back to Safety</string>
 
     <string name="site_permissions_title">Site Permissions</string>
@@ -328,9 +328,9 @@
     <string name="settings_external_apps">Open External Apps</string>
     <string name="settings_external_apps_sub">Allow links like tel:, mailto:, or app intents</string>
     <string name="settings_limitations_title">About &amp; WebView Notes</string>
-    <string name="settings_limitations_body">Noir Browser stores data locally with no cloud server or paid API. Real page color tinting adapts the floating glass bar smoothly without blurry WebView capture artifacts. Multi-Profile Tab Group isolation uses AndroidX WebKit when supported by your device WebView. On-device translation uses ML Kit (en ↔ bn) with Google Translate Web fallback, and downloads use HTTP Range pause/resume when supported by the server.</string>
+    <string name="settings_limitations_body">Noiruse stores data locally with no cloud server or paid API. Real page color tinting adapts the floating glass bar smoothly without blurry WebView capture artifacts. Multi-Profile Tab Group isolation uses AndroidX WebKit when supported by your device WebView. On-device translation uses ML Kit (en ↔ bn) with Google Translate Web fallback, and downloads use HTTP Range pause/resume when supported by the server.</string>
 
-    <!-- Noir Browser iOS 26 Liquid Glass UI strings -->
+    <!-- Noiruse iOS 26 Liquid Glass UI strings -->
     <string name="more_menu_desc">More options</string>
     <string name="page_menu_title">Page Menu</string>
     <string name="page_menu_desc">Open page menu</string>

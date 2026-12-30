@@ -124,13 +124,16 @@ fun TabGridOverlay(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+        enter = fadeIn(spring(dampingRatio = 0.90f, stiffness = 380f)) +
             scaleIn(
-                initialScale = 1.04f,
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                initialScale = 1.08f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 380f),
             ),
-        exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-            scaleOut(targetScale = 1.03f),
+        exit = fadeOut(spring(stiffness = 440f)) +
+            scaleOut(
+                targetScale = 1.06f,
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+            ),
         modifier = modifier.fillMaxSize(),
     ) {
         Box(

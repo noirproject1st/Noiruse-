@@ -80,7 +80,7 @@ class NoirBrowserRedesignTest {
     @Test
     fun `ml kit language detector recognizes Bengali vs English text`() {
         assertEquals("bn", MlKitTranslateHelper.detectRoughLanguage(listOf("বাংলাদেশের রাজধানী ঢাকা।")))
-        assertEquals("en", MlKitTranslateHelper.detectRoughLanguage(listOf("Welcome to Noir Browser on Android.")))
+        assertEquals("en", MlKitTranslateHelper.detectRoughLanguage(listOf("Welcome to Noiruse on Android.")))
     }
 
     @Test

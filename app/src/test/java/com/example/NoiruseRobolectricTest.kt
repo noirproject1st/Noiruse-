@@ -63,9 +63,9 @@ class NoiruseRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `app name matches Noir Browser`() {
+    fun `app name matches Noiruse`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("Noir Browser", context.getString(R.string.app_name))
+        assertEquals("Noiruse", context.getString(R.string.app_name))
     }
 
     @Test

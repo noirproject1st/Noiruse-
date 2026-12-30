@@ -261,9 +261,34 @@ fun BrowserScreen(
         }
     }
 
+    // Smooth app-launch zoom (~0.3s spring)
+    val launchScale = remember { Animatable(0.94f) }
+    val launchAlpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch {
+            launchScale.animateTo(1f, spring(dampingRatio = 0.80f, stiffness = 360f))
+        }
+        launch {
+            launchAlpha.animateTo(1f, spring(stiffness = 420f))
+        }
+    }
+
+    // Persisted Page Menu Edit-mode hidden action keys
+    val pageMenuPrefs = remember(context) {
+        context.getSharedPreferences("noiruse_page_menu", Context.MODE_PRIVATE)
+    }
+    var hiddenPageActionKeys by remember {
+        mutableStateOf(pageMenuPrefs.getStringSet("hidden_actions", emptySet())?.toSet() ?: emptySet())
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer {
+                scaleX = launchScale.value
+                scaleY = launchScale.value
+                alpha = launchAlpha.value
+            }
             .background(MaterialTheme.colorScheme.background),
     ) {
         val error = uiState.pageError
@@ -656,6 +681,16 @@ fun BrowserScreen(
                     }
                 }
             },
+            hiddenActionKeys = hiddenPageActionKeys,
+            onToggleActionVisibility = { key ->
+                val updated = if (key in hiddenPageActionKeys) {
+                    hiddenPageActionKeys - key
+                } else {
+                    hiddenPageActionKeys + key
+                }
+                hiddenPageActionKeys = updated
+                pageMenuPrefs.edit().putStringSet("hidden_actions", updated).apply()
+            },
             onDismiss = viewModel::closePageMenuSheet,
         )
 
@@ -677,14 +712,14 @@ fun BrowserScreen(
             onCopy = { note ->
                 val report = viewModel.buildWebsiteIssueReport(note)
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Noir Browser Issue Report", report))
+                clipboard?.setPrimaryClip(ClipData.newPlainText("Noiruse Issue Report", report))
                 viewModel.closeReportIssue()
             },
             onShare = { note ->
                 val report = viewModel.buildWebsiteIssueReport(note)
                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "Noir Browser Issue Report")
+                    putExtra(Intent.EXTRA_SUBJECT, "Noiruse Issue Report")
                     putExtra(Intent.EXTRA_TEXT, report)
                 }
                 val chooser = Intent.createChooser(sendIntent, null).apply {

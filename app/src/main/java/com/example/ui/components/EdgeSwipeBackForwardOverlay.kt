@@ -62,46 +62,47 @@ fun EdgeSwipeBackForwardOverlay(
     var rightArmed by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Left edge swipe -> Go Back
-        if (canGoBack) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(24.dp)
-                    .fillMaxHeight()
-                    .padding(vertical = 120.dp)
-                    .testTag("edge_swipe_back_zone")
-                    .pointerInput(canGoBack) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                val triggered = leftOffset.value >= triggerPx
-                                leftArmed = false
-                                scope.launch {
-                                    leftOffset.animateTo(
-                                        0f,
-                                        spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
-                                    )
-                                }
-                                if (triggered) onBack()
-                            },
-                            onDragCancel = {
-                                leftArmed = false
-                                scope.launch { leftOffset.animateTo(0f, spring()) }
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                val next = (leftOffset.value + dragAmount).coerceIn(0f, maxDragPx)
-                                if (next > 0f) change.consume()
+        // Left edge swipe -> Go Back (or absorb gently when !canGoBack to avoid accidental exit)
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .width(24.dp)
+                .fillMaxHeight()
+                .padding(vertical = 120.dp)
+                .testTag("edge_swipe_back_zone")
+                .pointerInput(canGoBack) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val triggered = canGoBack && leftOffset.value >= triggerPx
+                            leftArmed = false
+                            scope.launch {
+                                leftOffset.animateTo(
+                                    0f,
+                                    spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+                                )
+                            }
+                            if (triggered) onBack()
+                        },
+                        onDragCancel = {
+                            leftArmed = false
+                            scope.launch { leftOffset.animateTo(0f, spring()) }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            val resistance = if (canGoBack) 1f else 0.18f
+                            val next = (leftOffset.value + dragAmount * resistance).coerceIn(0f, maxDragPx)
+                            if (dragAmount > 0f || next > 0f) change.consume()
+                            if (canGoBack) {
                                 val nowArmed = next >= triggerPx
                                 if (nowArmed && !leftArmed) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                                 leftArmed = nowArmed
-                                scope.launch { leftOffset.snapTo(next) }
-                            },
-                        )
-                    },
-            )
-        }
+                            }
+                            scope.launch { leftOffset.snapTo(next) }
+                        },
+                    )
+                },
+        )
 
         // Right edge swipe -> Go Forward
         if (canGoForward) {
