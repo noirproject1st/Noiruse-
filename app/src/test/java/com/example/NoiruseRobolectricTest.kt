@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
@@ -678,10 +679,10 @@ class NoiruseRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("page_action_bookmark").performClick()
-        composeRule.onNodeWithTag("page_action_favorite").performClick()
-        composeRule.onNodeWithTag("page_action_reading_list").performClick()
-        composeRule.onNodeWithTag("page_action_save_offline").performClick()
+        composeRule.onNodeWithTag("page_action_bookmark").performScrollTo().performClick()
+        composeRule.onNodeWithTag("page_action_favorite").performScrollTo().performClick()
+        composeRule.onNodeWithTag("page_action_reading_list").performScrollTo().performClick()
+        composeRule.onNodeWithTag("page_action_save_offline").performScrollTo().performClick()
         assertTrue(bookmarked)
         assertTrue(favorited)
         assertTrue(readingAdded)

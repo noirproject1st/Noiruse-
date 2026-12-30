@@ -42,7 +42,7 @@ object UrlResolver {
         } catch (_: Exception) {
             Uri.encode(trimmed)
         }
-        val prefix = searchEngine.searchUrlPrefix.ifBlank { DEFAULT_SEARCH_PREFIX }
+        val prefix = searchEngine.searchPrefix.ifBlank { DEFAULT_SEARCH_PREFIX }
         return prefix + encoded
     }
 

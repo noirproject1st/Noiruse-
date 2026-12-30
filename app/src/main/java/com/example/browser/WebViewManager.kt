@@ -34,6 +34,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import com.example.data.BrowserGeneralSettings
+import com.example.data.BrowserPreferences
 import com.example.data.PrivacySettings
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -124,14 +125,6 @@ class WebViewManager(
     private val pendingScrollRestore = mutableMapOf<String, Int>()
     private val currentTabUrls = ConcurrentHashMap<String, String>()
     private val privateTabIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    private val desktopModeTabs: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    private val mobileUserAgents = ConcurrentHashMap<String, String>()
-
-    @Volatile
-    private var defaultDesktopMode: Boolean = false
-
-    @Volatile
-    private var defaultTextZoom: Int = 100
 
     @Volatile
     private var privacySettings: PrivacySettings = PrivacySettings()
@@ -237,7 +230,7 @@ class WebViewManager(
         tabTextZoom[tabId] ?: generalSettings.defaultTextZoomPercent
 
     fun setTextZoom(tabId: String, percent: Int) {
-        val clamped = percent.coerceIn(BrowserGeneralSettings().let { BrowserGeneralSettingsDefaults.MIN }, BrowserGeneralSettingsDefaults.MAX)
+        val clamped = percent.coerceIn(BrowserPreferences.MIN_TEXT_ZOOM, BrowserPreferences.MAX_TEXT_ZOOM)
         tabTextZoom[tabId] = clamped
         runOnMain {
             getExisting(tabId)?.settings?.textZoom = clamped
@@ -309,119 +302,6 @@ class WebViewManager(
         }
         runCatching {
             view.settings.userAgentString = if (desktop) DESKTOP_USER_AGENT else original
-        }
-    }
-
-    fun updateGeneralDefaults(textZoomPercent: Int, desktopDefault: Boolean) {
-        val zoom = textZoomPercent.coerceIn(75, 200)
-        defaultTextZoom = zoom
-        defaultDesktopMode = desktopDefault
-        runOnMain {
-            pool.values.forEach { entry ->
-                if (!entry.isDestroyed) {
-                    runCatching { entry.view.settings.textZoom = zoom }
-                }
-            }
-        }
-    }
-
-    fun isDesktopMode(tabId: String): Boolean =
-        desktopModeTabs.contains(tabId)
-
-    fun setDesktopMode(tabId: String, enabled: Boolean, reload: Boolean = true) {
-        if (enabled) {
-            desktopModeTabs.add(tabId)
-        } else {
-            desktopModeTabs.remove(tabId)
-        }
-        runOnMain {
-            val view = getExisting(tabId) ?: return@runOnMain
-            applyUserAgentForMode(tabId, view, enabled)
-            if (reload) {
-                view.reload()
-            }
-        }
-    }
-
-    private fun applyUserAgentForMode(tabId: String, view: WebView, desktop: Boolean) {
-        val originalUa = mobileUserAgents.getOrPut(tabId) {
-            runCatching { view.settings.userAgentString.orEmpty() }.getOrDefault("")
-        }
-        runCatching {
-            view.settings.userAgentString = if (desktop) DESKTOP_USER_AGENT else originalUa
-            view.settings.useWideViewPort = true
-            view.settings.loadWithOverviewMode = true
-        }
-    }
-
-    fun findInPage(tabId: String, query: String) {
-        runOnMain {
-            val view = getExisting(tabId) ?: return@runOnMain
-            if (query.isBlank()) {
-                runCatching { view.clearMatches() }
-                callbacks.onFindResult(tabId, 0, 0, true)
-            } else {
-                runCatching { view.findAllAsync(query) }
-            }
-        }
-    }
-
-    fun findNext(tabId: String, forward: Boolean) {
-        runOnMain {
-            getExisting(tabId)?.let { view ->
-                runCatching { view.findNext(forward) }
-            }
-        }
-    }
-
-    fun clearFindInPage(tabId: String) {
-        runOnMain {
-            getExisting(tabId)?.let { view ->
-                runCatching { view.clearMatches() }
-            }
-        }
-    }
-
-    fun extractReaderArticle(tabId: String, onComplete: (ReaderArticle?) -> Unit) {
-        runOnMain {
-            val view = getExisting(tabId)
-            val url = view?.url ?: currentTabUrls[tabId].orEmpty()
-            if (view == null || url.isBlank()) {
-                onComplete(null)
-                return@runOnMain
-            }
-            runCatching {
-                view.evaluateJavascript(PageToolsScripts.EXTRACT_READER_JS) { raw ->
-                    val article = PageToolsScripts.parseReaderResult(url, raw)
-                    mainHandler.post { onComplete(article) }
-                }
-            }.onFailure {
-                onComplete(null)
-            }
-        }
-    }
-
-    fun fillCredentials(
-        tabId: String,
-        username: String,
-        password: String,
-        onComplete: (Int) -> Unit,
-    ) {
-        runOnMain {
-            val view = getExisting(tabId)
-            if (view == null) {
-                onComplete(0)
-                return@runOnMain
-            }
-            val script = PageToolsScripts.buildAutofillJs(username, password)
-            runCatching {
-                view.evaluateJavascript(script) { raw ->
-                    val filled = raw?.trim()?.trim('"')?.toIntOrNull() ?: 0
-                    mainHandler.post { onComplete(filled) }
-                }
-            }.onFailure {
-                onComplete(0)
-            }
         }
     }
 
@@ -795,8 +675,9 @@ class WebViewManager(
                 pendingScrollRestore.remove(entry.tabId)
                 currentTabUrls.remove(entry.tabId)
                 privateTabIds.remove(entry.tabId)
-                desktopModeTabs.remove(entry.tabId)
-                mobileUserAgents.remove(entry.tabId)
+                tabDesktopModes.remove(entry.tabId)
+                tabTextZoom.remove(entry.tabId)
+                defaultUserAgents.remove(entry.tabId)
                 if (!entry.isDestroyed) {
                     destroyEntry(entry, deferDestroy = false)
                 }
@@ -811,8 +692,9 @@ class WebViewManager(
             scrollAccumulator.remove(tabId)
             pendingScrollRestore.remove(tabId)
             currentTabUrls.remove(tabId)
-            desktopModeTabs.remove(tabId)
-            mobileUserAgents.remove(tabId)
+            tabDesktopModes.remove(tabId)
+            tabTextZoom.remove(tabId)
+            defaultUserAgents.remove(tabId)
             val wasPrivate = privateTabIds.remove(tabId) || (entry?.isPrivate == true)
             if (entry != null && !entry.isDestroyed) {
                 if (wasPrivate) {
@@ -833,8 +715,9 @@ class WebViewManager(
             pendingScrollRestore.clear()
             currentTabUrls.clear()
             privateTabIds.clear()
-            desktopModeTabs.clear()
-            mobileUserAgents.clear()
+            tabDesktopModes.clear()
+            tabTextZoom.clear()
+            defaultUserAgents.clear()
             snapshot.forEach { entry ->
                 if (!entry.isDestroyed) {
                     if (entry.isPrivate) {
@@ -862,8 +745,9 @@ class WebViewManager(
         webView.overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
 
         val settingsSnapshot = privacySettings
+        val generalSnapshot = generalSettings
         webView.settings.apply {
-            javaScriptEnabled = true
+            javaScriptEnabled = generalSnapshot.javaScriptEnabled
             domStorageEnabled = true
             @Suppress("DEPRECATION")
             databaseEnabled = false
@@ -883,7 +767,7 @@ class WebViewManager(
             setGeolocationEnabled(true)
             allowFileAccess = false
             allowContentAccess = false
-            textZoom = defaultTextZoom
+            textZoom = tabTextZoom[tabId] ?: generalSnapshot.defaultTextZoomPercent
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 safeBrowsingEnabled = true
                 offscreenPreRaster = false
@@ -891,19 +775,16 @@ class WebViewManager(
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            webView.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_YES
+            webView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
             runCatching {
                 webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
             }
         }
 
-        val initialDesktop = desktopModeTabs.contains(tabId) || defaultDesktopMode
+        defaultUserAgents[tabId] = runCatching { webView.settings.userAgentString.orEmpty() }.getOrDefault("")
+        val initialDesktop = tabDesktopModes[tabId] ?: generalSnapshot.desktopSiteByDefault
         if (initialDesktop) {
-            desktopModeTabs.add(tabId)
-        }
-        mobileUserAgents[tabId] = runCatching { webView.settings.userAgentString.orEmpty() }.getOrDefault("")
-        if (initialDesktop) {
-            applyUserAgentForMode(tabId, webView, desktop = true)
+            applyUserAgent(tabId, webView, desktop = true)
         }
 
         runCatching {

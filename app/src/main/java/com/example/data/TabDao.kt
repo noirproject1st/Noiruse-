@@ -39,9 +39,6 @@ interface TabDao {
     @Query("DELETE FROM tabs WHERE profileId = :profileId")
     suspend fun deleteTabsForProfile(profileId: String)
 
-    @Query("DELETE FROM tabs WHERE profileId = :profileId")
-    suspend fun deleteTabsForProfile(profileId: String)
-
     @Query("UPDATE tabs SET isActive = CASE WHEN id = :activeId THEN 1 ELSE 0 END")
     suspend fun markActiveTab(activeId: String)
 

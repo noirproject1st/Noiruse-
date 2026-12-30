@@ -186,7 +186,7 @@ fun PageActionsSheet(
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onStepTextZoom(-10) }
+                                    .clickable { onAdjustTextZoom(-10) }
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                                     .testTag("page_action_zoom_down"),
                             )
@@ -206,7 +206,7 @@ fun PageActionsSheet(
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onStepTextZoom(10) }
+                                    .clickable { onAdjustTextZoom(10) }
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                                     .testTag("page_action_zoom_up"),
                             )
@@ -214,21 +214,21 @@ fun PageActionsSheet(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     PageActionItem(
-                        icon = Icons.Rounded.ChromeReaderMode,
+                        icon = Icons.Rounded.Article,
                         label = stringResource(R.string.reader_open_action),
                         active = false,
                         tag = "page_action_reader",
                         onClick = onOpenReader,
                     )
                     PageActionItem(
-                        icon = Icons.Rounded.VolumeUp,
+                        icon = Icons.Rounded.RecordVoiceOver,
                         label = stringResource(R.string.listen_action),
                         active = false,
                         tag = "page_action_listen",
                         onClick = onListenToPage,
                     )
                     PageActionItem(
-                        icon = Icons.Rounded.Translate,
+                        icon = Icons.Rounded.GTranslate,
                         label = stringResource(R.string.translate_action),
                         active = false,
                         tag = "page_action_translate",
@@ -295,104 +295,10 @@ fun PageActionsSheet(
                         onClick = onSaveOffline,
                     )
                     PageActionItem(
-                        icon = Icons.Rounded.WebAsset,
-                        label = stringResource(R.string.add_home_screen_action),
-                        active = false,
-                        tag = "page_action_add_shortcut",
-                        onClick = onAddToHomeScreen,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
-
-                if (!isOfflineFile) {
-                    // Text size stepper row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(glass.glassFillInput)
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.text_size_label),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = { onAdjustTextZoom(-1) },
-                                modifier = Modifier.testTag("page_action_zoom_smaller"),
-                            ) {
-                                Text("A-", style = MaterialTheme.typography.titleSmall)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(onClick = onResetTextZoom)
-                                    .padding(horizontal = 6.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "$textZoomPercent%",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            IconButton(
-                                onClick = { onAdjustTextZoom(1) },
-                                modifier = Modifier.testTag("page_action_zoom_larger"),
-                            ) {
-                                Text("A+", style = MaterialTheme.typography.titleMedium)
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    PageActionItem(
-                        icon = Icons.Rounded.Article,
-                        label = stringResource(R.string.reader_open),
-                        active = false,
-                        tag = "page_action_reader",
-                        onClick = onOpenReader,
-                    )
-                    PageActionItem(
-                        icon = Icons.Rounded.RecordVoiceOver,
-                        label = stringResource(R.string.listen_action),
-                        active = false,
-                        tag = "page_action_listen",
-                        onClick = onListenToPage,
-                    )
-                    PageActionItem(
-                        icon = Icons.Rounded.GTranslate,
-                        label = stringResource(R.string.translate_action),
-                        active = false,
-                        tag = "page_action_translate",
-                        onClick = onOpenTranslate,
-                    )
-                    PageActionItem(
-                        icon = Icons.Rounded.FindInPage,
-                        label = stringResource(R.string.find_in_page_action),
-                        active = false,
-                        tag = "page_action_find",
-                        onClick = onOpenFindInPage,
-                    )
-                    PageActionItem(
-                        icon = if (isDesktopSite) Icons.Rounded.PhoneAndroid else Icons.Rounded.DesktopWindows,
-                        label = stringResource(
-                            if (isDesktopSite) R.string.desktop_site_off else R.string.desktop_site_on,
-                        ),
-                        active = isDesktopSite,
-                        tag = "page_action_desktop_site",
-                        onClick = onToggleDesktopSite,
-                    )
-                    PageActionItem(
                         icon = Icons.Rounded.AddToHomeScreen,
                         label = stringResource(R.string.add_home_screen_action),
                         active = false,
-                        tag = "page_action_add_home",
+                        tag = "page_action_add_shortcut",
                         onClick = onAddToHomeScreen,
                     )
                     Spacer(modifier = Modifier.height(6.dp))

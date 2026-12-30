@@ -121,14 +121,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        HomeShortcutHelper.extractSafeLaunchUrl(intent)?.let { launchUrl ->
-            viewModel.openExternalLaunchUrl(launchUrl)
-        }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
         handleLaunchIntent(intent)
     }
 

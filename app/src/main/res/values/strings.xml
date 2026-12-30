@@ -241,35 +241,35 @@
 
     <!-- Phase 5 -->
     <string name="reader_title">Reader View</string>
-    <string name="reader_open">Show Reader</string>
+    <string name="reader_open_action">Show Reader</string>
     <string name="reader_loading">Preparing clean reading view…</string>
-    <string name="reader_read_time">%1$d min read</string>
-    <string name="reader_exit">Exit Reader</string>
     <string name="toast_reader_unavailable">Reader view is unavailable for this page</string>
 
     <string name="listen_action">Listen to Page</string>
+    <string name="listen_playing">Reading aloud</string>
+    <string name="listen_paused">Paused</string>
+    <string name="listen_play">Play speech</string>
     <string name="listen_pause">Pause speech</string>
-    <string name="listen_resume">Resume speech</string>
     <string name="listen_stop">Stop reading</string>
-    <string name="listen_chunk_progress">Part %1$d of %2$d</string>
+    <string name="listen_progress">Part %1$d of %2$d</string>
     <string name="toast_listen_unavailable">No readable text found to read aloud</string>
 
     <string name="translate_action">Translate Page</string>
     <string name="translate_title">Translate Website</string>
-    <string name="translate_note">Opens this page through Google Translate Web (no API key or account required). Private pages are only sent when you tap a language.</string>
+    <string name="translate_subtitle">Opens this page through free Google Translate Web (no API key or account required). Private pages are only sent when you tap a language.</string>
     <string name="toast_translate_unavailable">Translation is only available for live websites</string>
 
-    <string name="find_in_page_action">Find in Page</string>
-    <string name="find_in_page_hint">Find in page</string>
-    <string name="find_prev">Previous match</string>
+    <string name="find_action">Find in Page</string>
+    <string name="find_placeholder">Find in page</string>
+    <string name="find_count_format">%1$d / %2$d</string>
+    <string name="find_no_matches">0 / 0</string>
+    <string name="find_previous">Previous match</string>
     <string name="find_next">Next match</string>
 
     <string name="text_size_label">Text Size</string>
-    <string name="text_size_smaller">Decrease text size</string>
-    <string name="text_size_larger">Increase text size</string>
 
-    <string name="desktop_site_on">Request Desktop Website</string>
-    <string name="desktop_site_off">Request Mobile Website</string>
+    <string name="desktop_site_request">Request Desktop Website</string>
+    <string name="mobile_site_request">Request Mobile Website</string>
     <string name="toast_desktop_site_on">Desktop website requested</string>
     <string name="toast_desktop_site_off">Mobile website requested</string>
 
@@ -278,35 +278,37 @@
     <string name="toast_shortcut_unsupported">Your launcher does not support pinned shortcuts</string>
 
     <string name="downloads_title">Downloads</string>
-    <string name="downloads_empty">Downloaded files from websites will appear here.</string>
-    <string name="downloads_open_folder">Open Downloads</string>
-    <string name="downloads_status_pending">Queued</string>
-    <string name="downloads_status_running">Downloading…</string>
-    <string name="downloads_status_done">Saved</string>
-    <string name="downloads_status_failed">Failed</string>
+    <string name="downloads_empty_title">No downloads yet</string>
+    <string name="downloads_empty_body">Downloaded files from websites will appear here.</string>
+    <string name="downloads_open_system">Open Downloads</string>
+    <string name="download_status_running">Downloading…</string>
+    <string name="download_status_completed">Saved</string>
+    <string name="download_status_failed">Failed</string>
     <string name="toast_download_started">Downloading %1$s</string>
     <string name="toast_download_failed">Unable to start download</string>
     <string name="toast_download_open_failed">Could not open downloaded file</string>
 
     <string name="profiles_title">Profiles</string>
-    <string name="profiles_create_hint">Profile name (e.g. Work)</string>
-    <string name="profiles_create_action">Create Profile</string>
+    <string name="profiles_subtitle">Separate tabs, groups, bookmarks, and saved logins.</string>
+    <string name="profiles_cookie_note">Standard Android WebView shares one cookie jar across tabs and profiles.</string>
+    <string name="profiles_new">New Profile</string>
+    <string name="profiles_name_hint">Profile name (e.g. Work)</string>
     <string name="profiles_active_badge">Active</string>
-    <string name="profiles_note">Profiles separate your tabs, tab groups, bookmarks, favorites, search engine, and saved logins. Standard Android WebView shares one cookie jar across profiles.</string>
     <string name="toast_profile_switched">Switched to %1$s</string>
 
     <string name="autofill_title">Autofill &amp; Passkeys</string>
-    <string name="autofill_system_button">System Password Manager</string>
-    <string name="autofill_vault_title">Local Encrypted Logins</string>
-    <string name="autofill_vault_empty">No saved logins in this profile yet.</string>
-    <string name="autofill_add_title">Add Login</string>
+    <string name="autofill_system_section">System Autofill &amp; Passkeys</string>
+    <string name="autofill_passkey_supported">Passkeys supported on this Android version via your system password manager.</string>
+    <string name="autofill_passkey_older">Native passkeys require Android 14+. System autofill still works for saved passwords.</string>
+    <string name="autofill_open_settings">System Password Manager</string>
+    <string name="autofill_vault_section">Local Encrypted Vault</string>
+    <string name="autofill_vault_note">Passwords are encrypted with Android Keystore AES-256-GCM and stay on this device. Fill only runs on matching HTTPS sites and never auto-submits.</string>
+    <string name="autofill_add_login">Add Login</string>
+    <string name="autofill_empty">No saved logins in this profile yet.</string>
     <string name="autofill_host_hint">Website (e.g. example.com)</string>
-    <string name="autofill_user_hint">Username or email</string>
-    <string name="autofill_pass_hint">Password</string>
-    <string name="autofill_save_action">Save Encrypted</string>
+    <string name="autofill_username_hint">Username or email</string>
+    <string name="autofill_password_hint">Password</string>
     <string name="autofill_fill_action">Fill on Page</string>
-    <string name="autofill_copy_password">Copy password</string>
-    <string name="autofill_reveal_unlock">Unlock to reveal or copy saved passwords</string>
     <string name="toast_login_saved">Login saved with device encryption</string>
     <string name="toast_login_save_failed">Enter a website, username, and password</string>
     <string name="toast_login_decrypt_failed">Could not decrypt saved password on this device</string>
@@ -314,14 +316,17 @@
     <string name="toast_autofill_host_mismatch">This login belongs to a different website</string>
     <string name="toast_autofill_filled">Login fields filled — review and tap Sign In</string>
     <string name="toast_autofill_no_fields">No sign-in fields found on this page</string>
-    <string name="toast_password_copied">Password copied to clipboard</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_search_engine">Search Engine</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_browsing">Browsing &amp; Defaults</string>
     <string name="settings_desktop_default">Request Desktop Site by Default</string>
-    <string name="settings_section_general">General</string>
-    <string name="settings_section_browsing">Tools &amp; Profiles</string>
-    <string name="settings_section_privacy">Privacy &amp; Security</string>
-    <string name="settings_section_about">About &amp; WebView Notes</string>
-    <string name="settings_about_limitations">Noiruse stores data locally with no login server or paid API. Android WebView shares one cookie/storage store across tabs &amp; profiles, native passkeys depend on Android 14+ and your system password manager, and page translation uses free Google Translate Web.</string>
+    <string name="settings_desktop_default_sub">Ask websites for their desktop layout on new tabs</string>
+    <string name="settings_js_enabled">JavaScript</string>
+    <string name="settings_js_enabled_sub">Required by most modern interactive websites</string>
+    <string name="settings_external_apps">Open External Apps</string>
+    <string name="settings_external_apps_sub">Allow links like tel:, mailto:, or app intents</string>
+    <string name="settings_limitations_title">About &amp; WebView Notes</string>
+    <string name="settings_limitations_body">Noiruse stores data locally with no login server or paid API. Android WebView shares one cookie/storage store across tabs &amp; profiles, native passkeys depend on Android 14+ and your system password manager, and page translation uses free Google Translate Web.</string>
 </resources>

@@ -3,13 +3,16 @@ package com.example
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -44,10 +47,8 @@ import com.example.ui.components.SettingsSheet
 import com.example.ui.components.TranslateSheet
 import com.example.ui.theme.NoiruseTheme
 import com.example.util.DownloadHelper
-import com.example.util.EncryptedSecret
 import com.example.util.HomeShortcutHelper
 import com.example.util.PageSpeechHelper
-import com.example.util.PasskeySupportStatus
 import com.example.util.SpeechState
 import com.example.util.TranslateHelper
 import com.example.util.UrlResolver
@@ -78,25 +79,26 @@ class Phase5FeaturesTest {
         assertTrue(UrlResolver.resolve("compose tips", SearchEngine.BRAVE).startsWith("https://search.brave.com/search?q="))
         assertTrue(UrlResolver.resolve("kotlin flow", SearchEngine.BING).startsWith("https://www.bing.com/search?q="))
         assertTrue(UrlResolver.resolve("reforestation", SearchEngine.ECOSIA).startsWith("https://www.ecosia.org/search?q="))
-        assertTrue(UrlResolver.resolve("Noir", SearchEngine.WIKIPEDIA).startsWith("https://en.wikipedia.org/wiki/Special:Search?search="))
+        assertTrue(UrlResolver.resolve("Noir", SearchEngine.WIKIPEDIA).startsWith("https://en.wikipedia.org/w/index.php?search="))
         assertEquals("https://example.org", UrlResolver.resolve("example.org", SearchEngine.DUCKDUCKGO))
     }
 
     @Test
     fun `reader script parses extracted json and autofill escapes untrusted characters`() {
-        val raw = "\"{\\\"title\\\":\\\"Clean Article\\\",\\\"byline\\\":\\\"Ada\\\",\\\"siteName\\\":\\\"example.com\\\",\\\"blocks\\\":[{\\\"kind\\\":\\\"HEADING\\\",\\\"text\\\":\\\"Intro\\\"},{\\\"kind\\\":\\\"PARAGRAPH\\\",\\\"text\\\":\\\"First paragraph content here.\\\"},{\\\"kind\\\":\\\"QUOTE\\\",\\\"text\\\":\\\"Stay simple.\\\"}]}\""
-        val article = PageToolsScripts.parseReaderResult("https://example.com/post", raw)
+        val raw = "\"{\\\"title\\\":\\\"Clean Article\\\",\\\"byline\\\":\\\"Ada\\\",\\\"siteName\\\":\\\"example.com\\\",\\\"url\\\":\\\"https://example.com/post\\\",\\\"blocks\\\":[{\\\"kind\\\":\\\"heading\\\",\\\"text\\\":\\\"Intro\\\"},{\\\"kind\\\":\\\"paragraph\\\",\\\"text\\\":\\\"First paragraph content here.\\\"},{\\\"kind\\\":\\\"quote\\\",\\\"text\\\":\\\"Stay simple.\\\"}]}\""
+        val article = PageToolsScripts.parseReaderResult(raw)
         assertNotNull(article)
         assertEquals("Clean Article", article?.title)
         assertEquals("Ada", article?.byline)
         assertEquals(3, article?.blocks?.size)
         assertEquals(ReaderBlockKind.QUOTE, article?.blocks?.last()?.kind)
-        assertTrue(article?.toPlainSpeechText()?.contains("Clean Article") == true)
+        assertTrue(article?.fullSpeechText?.contains("Clean Article") == true)
 
-        assertNull(PageToolsScripts.parseReaderResult("https://example.com", "null"))
+        assertNull(PageToolsScripts.parseReaderResult("null"))
 
         val trickyScript = PageToolsScripts.buildAutofillJs("user\");alert(1);//", "p'\\w\"\nline")
-        assertTrue(trickyScript.contains("user\\\");alert(1);//"))
+        assertTrue(trickyScript.contains("user\\\");alert(1);"))
+        assertFalse(trickyScript.contains("\"user\");alert(1);"))
         assertFalse(trickyScript.contains("\nline"))
     }
 
@@ -104,7 +106,7 @@ class Phase5FeaturesTest {
     fun `speech chunker splits long text at natural boundaries`() {
         val sentence = "Noiruse keeps browsing calm and fast on Android. "
         val longText = sentence.repeat(120)
-        val chunks = PageSpeechHelper.chunkText(longText, maxChunkChars = 500)
+        val chunks = PageSpeechHelper.chunkText(longText, maxChars = 500)
         assertTrue(chunks.size > 4)
         assertTrue(chunks.all { it.length <= 500 })
         assertTrue(chunks.all { it.isNotBlank() })
@@ -207,8 +209,8 @@ class Phase5FeaturesTest {
             assertTrue(c.moveToFirst())
             assertEquals("Personal", c.getString(0))
         }
-        rawDb.execSQL("INSERT INTO downloads VALUES ('d1',42,'https://example.com/a.pdf','a.pdf','application/pdf',1024,2,100)")
-        rawDb.execSQL("INSERT INTO saved_logins VALUES ('l1','example.com','ada','ENC','IV',100,'${BrowserProfileEntity.DEFAULT_PROFILE_ID}')")
+        rawDb.execSQL("INSERT INTO downloads VALUES ('d1',42,'https://example.com/a.pdf','a.pdf','application/pdf',1024,'completed','content://downloads/42',100)")
+        rawDb.execSQL("INSERT INTO saved_logins VALUES ('l1','${BrowserProfileEntity.DEFAULT_PROFILE_ID}','example.com','ada','v1:ENC',100)")
         rawDb.close()
         helper.close()
         context.deleteDatabase(dbName)
@@ -227,43 +229,43 @@ class Phase5FeaturesTest {
             tabDao = db.tabDao(),
             tabGroupDao = db.tabGroupDao(),
             bookmarkDao = db.bookmarkDao(),
+            encryptor = { plain -> "v1:${plain.reversed()}" },
+            decryptor = { payload -> payload.removePrefix("v1:").reversed() },
         )
 
-        val defaultProfile = repo.ensureDefaultProfile()
+        repo.ensureDefaultProfileExists()
+        val defaultProfile = repo.profilesFlow.first().first()
         assertEquals("Personal", defaultProfile.name)
 
         val dl = repo.recordDownload(101L, "https://example.com/file.pdf", "file.pdf", "application/pdf")
-        repo.updateDownloadStatus(dl.id, DownloadEntity.STATUS_COMPLETED, 2048L)
+        repo.updateDownloadStatus(dl.id, DownloadEntity.STATUS_COMPLETED, 2048L, "content://downloads/101")
         val savedDl = repo.downloadsFlow.first().first()
         assertEquals(DownloadEntity.STATUS_COMPLETED, savedDl.status)
-        assertEquals(2048L, savedDl.totalBytes)
+        assertEquals(2048L, savedDl.sizeBytes)
+        assertEquals("content://downloads/101", savedDl.localUri)
 
-        val work = repo.createProfile("Work", "#30D158", SearchEngine.BRAVE, desktopDefault = true)
+        val work = repo.createProfile("Work", "green", SearchEngine.BRAVE)!!
         db.tabDao().upsertTab(TabEntity(id = "wt1", url = "https://work.example", profileId = work.id))
         db.tabGroupDao().upsertGroup(TabGroupEntity(id = "wg1", name = "Projects", profileId = work.id))
         db.bookmarkDao().upsert(BookmarkEntity(id = "wb1", url = "https://work.example", title = "Work", profileId = work.id))
 
-        val savedLogin = repo.saveLogin(
-            host = "https://www.example.com/login",
-            username = "ada@example.com",
-            plainPassword = "s3cr3t-password",
+        val didSave = repo.saveLogin(
             profileId = work.id,
-            encryptor = { plain -> EncryptedSecret("enc:${plain.reversed()}", "iv123") },
+            rawHost = "https://www.example.com/login",
+            username = "ada@example.com",
+            plaintextPassword = "s3cr3t-password",
         )
-        assertNotNull(savedLogin)
-        assertEquals("example.com", savedLogin?.host)
-        assertNotEquals("s3cr3t-password", savedLogin?.encryptedPassword)
-        val decrypted = repo.decryptPassword(
-            savedLogin!!,
-            decryptor = { secret -> secret.cipherTextBase64.removePrefix("enc:").reversed() },
-        )
-        assertEquals("s3cr3t-password", decrypted)
+        assertTrue(didSave)
+        val savedLogin = repo.savedLoginsFlow.first().first { it.profileId == work.id }
+        assertEquals("example.com", savedLogin.host)
+        assertNotEquals("s3cr3t-password", savedLogin.encryptedPassword)
+        assertEquals("s3cr3t-password", repo.decryptPassword(savedLogin))
 
         // Deleting a custom profile cascades its tabs, groups, bookmarks, and saved logins
-        repo.deleteProfile(work.id)
+        assertTrue(repo.deleteProfileCascade(work.id))
         assertTrue(db.tabDao().getAllTabs().none { it.profileId == work.id })
         assertTrue(db.tabGroupDao().getAllGroups().none { it.profileId == work.id })
-        assertTrue(repo.savedLoginsFlow(work.id).first().isEmpty())
+        assertTrue(repo.savedLoginsFlow.first().none { it.profileId == work.id })
         db.close()
     }
 
@@ -272,25 +274,31 @@ class Phase5FeaturesTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = BrowserPreferences(context)
         prefs.setSearchEngine(SearchEngine.DUCKDUCKGO)
-        prefs.setTextZoomPercent(130)
-        prefs.setDesktopSiteDefault(true)
-        prefs.setReaderFont(ReaderFont.MONO)
+        prefs.setDefaultTextZoom(130)
+        prefs.setDesktopSiteByDefault(true)
+        prefs.setReaderFont(ReaderFont.SERIF)
         prefs.setReaderTheme(ReaderTheme.SEPIA)
-        prefs.setReaderFontSizeSp(22)
+        prefs.setReaderFontScale(1.25f)
         prefs.setSpeechRate(1.5f)
+        prefs.setJavaScriptEnabled(false)
+        prefs.setOpenExternalAppsEnabled(false)
 
         val current = prefs.settings.value
         assertEquals(SearchEngine.DUCKDUCKGO, current.searchEngine)
-        assertEquals(130, current.textZoomPercent)
-        assertTrue(current.desktopSiteDefault)
-        assertEquals(ReaderFont.MONO, current.readerFontFamily)
+        assertEquals(130, current.defaultTextZoomPercent)
+        assertTrue(current.desktopSiteByDefault)
+        assertEquals(ReaderFont.SERIF, current.readerFont)
         assertEquals(ReaderTheme.SEPIA, current.readerTheme)
-        assertEquals(22, current.readerFontSizeSp)
-        assertEquals(1.5f, current.speechRate)
+        assertEquals(1.25f, current.readerFontScale, 0.001f)
+        assertEquals(1.5f, current.speechRate, 0.001f)
+        assertFalse(current.javaScriptEnabled)
+        assertFalse(current.openExternalAppsEnabled)
 
         prefs.setSearchEngine(SearchEngine.GOOGLE)
-        prefs.setTextZoomPercent(100)
-        prefs.setDesktopSiteDefault(false)
+        prefs.setDefaultTextZoom(100)
+        prefs.setDesktopSiteByDefault(false)
+        prefs.setJavaScriptEnabled(true)
+        prefs.setOpenExternalAppsEnabled(true)
     }
 
     @Test
@@ -310,14 +318,13 @@ class Phase5FeaturesTest {
                 ReaderOverlay(
                     article = article,
                     isLoading = false,
-                    fontFamily = ReaderFont.SERIF,
                     readerTheme = ReaderTheme.AUTO,
-                    fontSizeSp = 18,
-                    onSelectFont = { fontSelected = it },
+                    readerFont = ReaderFont.SANS,
+                    fontScale = 1.0f,
                     onSelectTheme = { themeSelected = it },
-                    onAdjustFontSize = {},
+                    onSelectFont = { fontSelected = it },
+                    onAdjustScale = {},
                     onListen = { listened = true },
-                    onTranslate = {},
                     onDismiss = {},
                 )
             }
@@ -325,51 +332,58 @@ class Phase5FeaturesTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("reader_overlay").assertIsDisplayed()
         composeRule.onNodeWithTag("reader_listen_button").performClick()
-        composeRule.onNodeWithTag("reader_font_mono").performClick()
+        composeRule.onNodeWithTag("reader_font_toggle").performClick()
         composeRule.onNodeWithTag("reader_theme_sepia").performClick()
         assertTrue(listened)
-        assertEquals(ReaderFont.MONO, fontSelected)
+        assertEquals(ReaderFont.SERIF, fontSelected)
         assertEquals(ReaderTheme.SEPIA, themeSelected)
     }
 
     @Test
     fun `find in page bar and listen mini bar trigger actions`() {
         var nextClicked = false
-        var rateClicked = false
+        var rateChanged: Float? = null
         var toggledSpeech = false
         composeRule.setContent {
             NoiruseTheme(themeMode = ThemeMode.DARK) {
-                androidx.compose.foundation.layout.Column {
+                Column {
                     FindInPageBar(
                         query = "noir",
-                        activeIndex = 2,
+                        activeMatch = 2,
                         totalMatches = 5,
                         onQueryChange = {},
-                        onFindPrev = {},
-                        onFindNext = { nextClicked = true },
+                        onNext = { nextClicked = true },
+                        onPrevious = {},
                         onClose = {},
                     )
                     ListenMiniBar(
-                        state = SpeechState(isActive = true, isSpeaking = true, title = "Article", chunkIndex = 0, totalChunks = 3, speechRate = 1.25f),
-                        onTogglePauseResume = { toggledSpeech = true },
-                        onCycleRate = { rateClicked = true },
+                        speechState = SpeechState(
+                            isActive = true,
+                            isPlaying = true,
+                            title = "Article",
+                            chunkIndex = 0,
+                            totalChunks = 3,
+                            speechRate = 1.25f,
+                        ),
+                        onTogglePlayPause = { toggledSpeech = true },
+                        onSelectRate = { rateChanged = it },
                         onStop = {},
                     )
                 }
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("find_match_counter").assertIsDisplayed()
+        composeRule.onNodeWithTag("find_in_page_count").assertIsDisplayed()
         composeRule.onNodeWithTag("find_next_button").performClick()
         composeRule.onNodeWithTag("listen_rate_button").performClick()
-        composeRule.onNodeWithTag("listen_toggle_button").performClick()
+        composeRule.onNodeWithTag("listen_play_pause_button").performClick()
         assertTrue(nextClicked)
-        assertTrue(rateClicked)
+        assertEquals(1.5f, rateChanged)
         assertTrue(toggledSpeech)
     }
 
     @Test
-    fun `translate downloads profiles autofill and settings sheets trigger callbacks`() {
+    fun `translate sheet selects target language`() {
         var chosenLang: String? = null
         composeRule.setContent {
             NoiruseTheme(themeMode = ThemeMode.DARK) {
@@ -395,20 +409,19 @@ class Phase5FeaturesTest {
         composeRule.setContent {
             NoiruseTheme(themeMode = ThemeMode.DARK) {
                 SettingsSheet(
-                    generalSettings = BrowserGeneralSettings(),
-                    themeMode = ThemeMode.AUTO,
+                    settings = BrowserGeneralSettings(),
+                    effectiveSearchEngine = SearchEngine.GOOGLE,
                     activeProfileName = "Personal",
-                    privateLockEnabled = true,
+                    themeMode = ThemeMode.AUTO,
                     onSelectSearchEngine = { selectedEngine = it },
-                    onAdjustTextZoom = {},
-                    onResetTextZoom = {},
-                    onToggleDesktopDefault = { toggledDesktop = it },
                     onSelectThemeMode = {},
-                    onTogglePrivateLock = {},
-                    onOpenCustomizeStart = {},
+                    onSetDefaultTextZoom = {},
+                    onToggleDesktopDefault = { toggledDesktop = it },
+                    onToggleJavaScript = {},
+                    onToggleExternalApps = {},
                     onOpenProfiles = { openedProfiles = true },
-                    onOpenDownloads = { openedDownloads = true },
                     onOpenAutofill = { openedAutofill = true },
+                    onOpenDownloads = { openedDownloads = true },
                     onOpenPrivacyReport = {},
                     onOpenSitePermissions = {},
                     onOpenClearData = {},
@@ -417,11 +430,19 @@ class Phase5FeaturesTest {
                 )
             }
         }
-        composeRule.onNodeWithTag("search_engine_duckduckgo").performScrollTo().performClick()
-        composeRule.onNodeWithTag("settings_desktop_default_toggle").performScrollTo().performClick()
-        composeRule.onNodeWithTag("settings_open_profiles").performScrollTo().performClick()
-        composeRule.onNodeWithTag("settings_open_downloads").performScrollTo().performClick()
-        composeRule.onNodeWithTag("settings_open_autofill").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_engine_duckduckgo").performClick()
+        composeRule.onNodeWithTag("settings_list", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("settings_toggle_desktop"))
+        composeRule.onNodeWithTag("settings_toggle_desktop").performClick()
+        composeRule.onNodeWithTag("settings_list", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("settings_link_profiles"))
+        composeRule.onNodeWithTag("settings_link_profiles").performClick()
+        composeRule.onNodeWithTag("settings_list", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("settings_link_downloads"))
+        composeRule.onNodeWithTag("settings_link_downloads").performClick()
+        composeRule.onNodeWithTag("settings_list", useUnmergedTree = true)
+            .performScrollToNode(hasTestTag("settings_link_autofill"))
+        composeRule.onNodeWithTag("settings_link_autofill").performClick()
 
         assertEquals(SearchEngine.DUCKDUCKGO, selectedEngine)
         assertEquals(true, toggledDesktop)
@@ -431,24 +452,36 @@ class Phase5FeaturesTest {
     }
 
     @Test
-    fun `profiles and autofill and downloads sheets support user interactions`() {
+    fun `profiles sheet opens create dialog and creates profile`() {
         var createdName: String? = null
+        var createdEngine: SearchEngine? = null
         composeRule.setContent {
             NoiruseTheme(themeMode = ThemeMode.DARK) {
                 ProfilesSheet(
-                    profiles = listOf(BrowserProfileEntity(BrowserProfileEntity.DEFAULT_PROFILE_ID, "Personal", isActive = true)),
+                    profiles = listOf(
+                        BrowserProfileEntity(
+                            id = BrowserProfileEntity.DEFAULT_PROFILE_ID,
+                            name = "Personal",
+                            isDefault = true,
+                        ),
+                    ),
                     activeProfileId = BrowserProfileEntity.DEFAULT_PROFILE_ID,
                     onSwitchProfile = {},
-                    onCreateProfile = { name, _ -> createdName = name },
+                    onCreateProfile = { name, _, engine ->
+                        createdName = name
+                        createdEngine = engine
+                    },
                     onDeleteProfile = {},
                     onDismiss = {},
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
-        composeRule.onNodeWithTag("profile_name_input").performScrollTo().performTextInput("Study")
-        composeRule.onNodeWithTag("profile_create_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("profiles_new_button").performClick()
+        composeRule.onNodeWithTag("profile_name_input").performTextInput("Study")
+        composeRule.onNodeWithTag("profile_create_confirm").performClick()
         assertEquals("Study", createdName)
+        assertNotNull(createdEngine)
     }
 
     @Test
@@ -458,48 +491,64 @@ class Phase5FeaturesTest {
         composeRule.setContent {
             NoiruseTheme(themeMode = ThemeMode.DARK) {
                 AutofillVaultSheet(
+                    logins = listOf(
+                        SavedLoginEntity(
+                            id = "l1",
+                            profileId = BrowserProfileEntity.DEFAULT_PROFILE_ID,
+                            host = "example.com",
+                            username = "ada",
+                            encryptedPassword = "v1:ENC",
+                        ),
+                    ),
                     currentHost = "example.com",
-                    logins = listOf(SavedLoginEntity("l1", "example.com", "ada", "ENC", "IV")),
-                    passkeyStatus = PasskeySupportStatus(true, false, true, "Ready"),
-                    onOpenSystemSettings = {},
+                    isCurrentPageHttps = true,
                     onSaveLogin = { h, u, p -> savedTriple = Triple(h, u, p) },
                     onFillLogin = { filledId = it.id },
-                    onCopyPassword = {},
                     onDeleteLogin = {},
                     onDismiss = {},
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
-        composeRule.onNodeWithTag("login_fill_l1").performScrollTo().performClick()
-        composeRule.onNodeWithTag("autofill_user_input").performScrollTo().performTextInput("bob")
-        composeRule.onNodeWithTag("autofill_pass_input").performScrollTo().performTextInput("secret123")
-        composeRule.onNodeWithTag("autofill_save_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("login_fill_l1").performClick()
+        composeRule.onNodeWithTag("autofill_add_button").performClick()
+        composeRule.onNodeWithTag("autofill_username_input").performTextInput("bob")
+        composeRule.onNodeWithTag("autofill_password_input").performTextInput("secret123")
+        composeRule.onNodeWithTag("autofill_save_confirm").performClick()
         assertEquals("l1", filledId)
         assertEquals(Triple("example.com", "bob", "secret123"), savedTriple)
     }
 
     @Test
-    fun `downloads sheet displays status and opens folder`() {
-        var openedItem: String? = null
-        var openedFolder = false
+    fun `downloads sheet displays status and triggers clear and refresh`() {
+        var refreshed = false
+        var cleared = false
         composeRule.setContent {
             NoiruseTheme(themeMode = ThemeMode.DARK) {
                 DownloadsSheet(
-                    downloads = listOf(DownloadEntity("d1", 10L, "https://example.com/a.pdf", "a.pdf", "application/pdf", 4096L, DownloadEntity.STATUS_COMPLETED)),
-                    onOpenDownload = { openedItem = it.id },
-                    onDeleteRecord = {},
-                    onClearRecords = {},
-                    onRefreshStatuses = {},
-                    onOpenSystemDownloads = { openedFolder = true },
+                    downloads = listOf(
+                        DownloadEntity(
+                            id = "d1",
+                            systemDownloadId = 10L,
+                            url = "https://example.com/a.pdf",
+                            fileName = "a.pdf",
+                            mimeType = "application/pdf",
+                            sizeBytes = 4096L,
+                            status = DownloadEntity.STATUS_COMPLETED,
+                        ),
+                    ),
+                    onRefresh = { refreshed = true },
+                    onDelete = {},
+                    onClearAll = { cleared = true },
                     onDismiss = {},
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
-        composeRule.onNodeWithTag("downloads_open_folder").performScrollTo().performClick()
-        composeRule.onNodeWithTag("download_item_d1").performScrollTo().performClick()
-        assertTrue(openedFolder)
-        assertEquals("d1", openedItem)
+        composeRule.onNodeWithTag("download_item_d1").assertIsDisplayed()
+        composeRule.onNodeWithTag("downloads_refresh").performClick()
+        composeRule.onNodeWithTag("downloads_clear_all").performClick()
+        assertTrue(refreshed)
+        assertTrue(cleared)
     }
 }

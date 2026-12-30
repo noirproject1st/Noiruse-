@@ -30,9 +30,6 @@ interface TabGroupDao {
     @Query("DELETE FROM tab_groups WHERE profileId = :profileId")
     suspend fun deleteGroupsForProfile(profileId: String)
 
-    @Query("DELETE FROM tab_groups WHERE profileId = :profileId")
-    suspend fun deleteGroupsForProfile(profileId: String)
-
     @Transaction
     suspend fun insertAndActivate(group: TabGroupEntity) {
         markActiveGroup("")

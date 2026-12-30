@@ -470,7 +470,7 @@ fun BrowserScreen(
                     isSavedOffline = uiState.isCurrentPageSavedOffline,
                     isPrivateMode = uiState.isPrivateMode,
                     isDesktopSite = uiState.isDesktopSiteActive,
-                    textZoomPercent = uiState.generalSettings.textZoomPercent,
+                    textZoomPercent = uiState.activeTextZoomPercent,
                     onToggleBookmark = viewModel::toggleCurrentBookmark,
                     onToggleFavorite = viewModel::toggleCurrentFavorite,
                     onToggleReadingList = viewModel::toggleCurrentReadingList,
@@ -669,14 +669,13 @@ fun BrowserScreen(
             ReaderOverlay(
                 article = uiState.readerArticle,
                 isLoading = uiState.isReaderLoading,
-                fontFamily = uiState.generalSettings.readerFontFamily,
                 readerTheme = uiState.generalSettings.readerTheme,
-                fontSizeSp = uiState.generalSettings.readerFontSizeSp,
-                onSelectFont = viewModel::setReaderFont,
+                readerFont = uiState.generalSettings.readerFont,
+                fontScale = uiState.generalSettings.readerFontScale,
                 onSelectTheme = viewModel::setReaderTheme,
-                onAdjustFontSize = viewModel::adjustReaderFontSize,
+                onSelectFont = viewModel::setReaderFont,
+                onAdjustScale = viewModel::adjustReaderFontScale,
                 onListen = viewModel::listenToCurrentPage,
-                onTranslate = viewModel::openTranslateSheet,
                 onDismiss = viewModel::closeReaderMode,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -693,9 +692,9 @@ fun BrowserScreen(
                 .padding(horizontal = 16.dp, vertical = 104.dp),
         ) {
             ListenMiniBar(
-                state = uiState.speechState,
-                onTogglePauseResume = viewModel::toggleSpeechPauseResume,
-                onCycleRate = viewModel::cycleSpeechRate,
+                speechState = uiState.speechState,
+                onTogglePlayPause = viewModel::toggleSpeechPlayPause,
+                onSelectRate = viewModel::setSpeechRate,
                 onStop = viewModel::stopSpeech,
             )
         }
@@ -712,11 +711,11 @@ fun BrowserScreen(
         ) {
             FindInPageBar(
                 query = uiState.findQuery,
-                activeIndex = uiState.findActiveIndex,
+                activeMatch = uiState.findActiveMatch,
                 totalMatches = uiState.findTotalMatches,
                 onQueryChange = viewModel::updateFindQuery,
-                onFindPrev = { viewModel.findNextMatch(forward = false) },
-                onFindNext = { viewModel.findNextMatch(forward = true) },
+                onNext = { viewModel.findNextMatch(forward = true) },
+                onPrevious = { viewModel.findNextMatch(forward = false) },
                 onClose = viewModel::closeFindInPage,
             )
         }
@@ -744,11 +743,9 @@ fun BrowserScreen(
         ) {
             DownloadsSheet(
                 downloads = uiState.downloads,
-                onOpenDownload = viewModel::openDownloadItem,
-                onDeleteRecord = viewModel::deleteDownloadRecord,
-                onClearRecords = viewModel::clearDownloadRecords,
-                onRefreshStatuses = viewModel::refreshDownloadStatuses,
-                onOpenSystemDownloads = { DownloadHelper.openDownloadsApp(context) },
+                onRefresh = viewModel::refreshDownloadStatuses,
+                onDelete = viewModel::deleteDownloadRecord,
+                onClearAll = viewModel::clearDownloadRecords,
                 onDismiss = viewModel::closeDownloadsSheet,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -780,13 +777,11 @@ fun BrowserScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             AutofillVaultSheet(
+                logins = uiState.savedLoginsForActiveProfile,
                 currentHost = uiState.currentHost,
-                logins = uiState.savedLogins,
-                passkeyStatus = uiState.passkeyStatus,
-                onOpenSystemSettings = { AutofillSystemHelper.openSystemAutofillSettings(context) },
+                isCurrentPageHttps = UrlResolver.isSecure(activeTab?.url.orEmpty()),
                 onSaveLogin = viewModel::saveAutofillLogin,
                 onFillLogin = viewModel::autofillLoginOnActivePage,
-                onCopyPassword = viewModel::copyDecryptedPassword,
                 onDeleteLogin = viewModel::deleteAutofillLogin,
                 onDismiss = viewModel::closeAutofillSheet,
                 modifier = Modifier.fillMaxSize(),
@@ -801,20 +796,19 @@ fun BrowserScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             SettingsSheet(
-                generalSettings = uiState.generalSettings,
-                themeMode = uiState.themeMode,
+                settings = uiState.generalSettings,
+                effectiveSearchEngine = uiState.effectiveSearchEngine,
                 activeProfileName = uiState.activeProfile?.name ?: "Personal",
-                privateLockEnabled = uiState.privacySettings.privateLockEnabled,
+                themeMode = uiState.themeMode,
                 onSelectSearchEngine = viewModel::setSearchEngine,
-                onAdjustTextZoom = viewModel::adjustTextZoom,
-                onResetTextZoom = viewModel::resetTextZoom,
-                onToggleDesktopDefault = viewModel::setDesktopSiteDefault,
                 onSelectThemeMode = viewModel::setThemeMode,
-                onTogglePrivateLock = viewModel::setPrivateLockEnabled,
-                onOpenCustomizeStart = viewModel::openCustomizeStart,
+                onSetDefaultTextZoom = viewModel::setDefaultTextZoom,
+                onToggleDesktopDefault = viewModel::setDesktopSiteDefault,
+                onToggleJavaScript = viewModel::setJavaScriptEnabled,
+                onToggleExternalApps = viewModel::setOpenExternalAppsEnabled,
                 onOpenProfiles = viewModel::openProfilesSheet,
-                onOpenDownloads = viewModel::openDownloadsSheet,
                 onOpenAutofill = viewModel::openAutofillSheet,
+                onOpenDownloads = viewModel::openDownloadsSheet,
                 onOpenPrivacyReport = viewModel::openPrivacyReport,
                 onOpenSitePermissions = viewModel::openSitePermissions,
                 onOpenClearData = viewModel::openClearDataSheet,

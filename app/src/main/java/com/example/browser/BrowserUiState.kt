@@ -18,7 +18,6 @@ import com.example.data.TabEntity
 import com.example.data.TabGroupEntity
 import com.example.data.ThemeMode
 import com.example.data.TrackerHostCount
-import com.example.util.PasskeySupportStatus
 import com.example.util.SpeechState
 import com.example.util.UrlResolver
 
@@ -136,26 +135,29 @@ data class BrowserUiState(
     val downloads: List<DownloadEntity> = emptyList(),
     val savedLogins: List<SavedLoginEntity> = emptyList(),
     val isDesktopSiteActive: Boolean = false,
+    val activeTextZoomPercent: Int = 100,
     val isReaderOpen: Boolean = false,
     val isReaderLoading: Boolean = false,
     val readerArticle: ReaderArticle? = null,
     val speechState: SpeechState = SpeechState(),
     val isFindInPageOpen: Boolean = false,
     val findQuery: String = "",
-    val findActiveIndex: Int = 0,
+    val findActiveMatch: Int = 0,
     val findTotalMatches: Int = 0,
     val isTranslateSheetOpen: Boolean = false,
     val isDownloadsSheetOpen: Boolean = false,
     val isProfilesSheetOpen: Boolean = false,
     val isAutofillSheetOpen: Boolean = false,
     val isSettingsSheetOpen: Boolean = false,
-    val passkeyStatus: PasskeySupportStatus? = null,
 ) {
     val activeProfile: BrowserProfileEntity?
         get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()
 
     val effectiveSearchEngine: SearchEngine
-        get() = activeProfile?.searchEngine ?: generalSettings.searchEngine
+        get() = activeProfile?.let { SearchEngine.fromId(it.searchEngineId) } ?: generalSettings.searchEngine
+
+    val savedLoginsForActiveProfile: List<SavedLoginEntity>
+        get() = savedLogins.filter { it.profileId == activeProfileId }
 
     val tabsForActiveProfile: List<TabEntity>
         get() = tabs.filter { it.profileId == activeProfileId }

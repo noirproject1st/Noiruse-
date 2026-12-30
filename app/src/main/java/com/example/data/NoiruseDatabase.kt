@@ -190,47 +190,43 @@ abstract class NoiruseDatabase : RoomDatabase() {
                         url TEXT NOT NULL,
                         fileName TEXT NOT NULL,
                         mimeType TEXT NOT NULL,
-                        totalBytes INTEGER NOT NULL,
-                        status INTEGER NOT NULL,
+                        sizeBytes INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        localUri TEXT NOT NULL,
                         createdAt INTEGER NOT NULL
                     )
                     """.trimIndent(),
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_downloads_createdAt ON downloads (createdAt)")
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS profiles (
                         id TEXT NOT NULL PRIMARY KEY,
                         name TEXT NOT NULL,
-                        accentHex TEXT NOT NULL,
-                        searchEngineKey TEXT NOT NULL,
-                        desktopDefault INTEGER NOT NULL,
-                        isActive INTEGER NOT NULL,
+                        colorKey TEXT NOT NULL,
+                        searchEngineId TEXT NOT NULL,
+                        isDefault INTEGER NOT NULL,
                         createdAt INTEGER NOT NULL
                     )
                     """.trimIndent(),
                 )
                 db.execSQL(
                     """
-                    INSERT OR IGNORE INTO profiles (id, name, accentHex, searchEngineKey, desktopDefault, isActive, createdAt)
-                    VALUES ('${BrowserProfileEntity.DEFAULT_PROFILE_ID}', '${BrowserProfileEntity.DEFAULT_PROFILE_NAME}', '#0A84FF', 'google', 0, 1, 0)
+                    INSERT OR IGNORE INTO profiles (id, name, colorKey, searchEngineId, isDefault, createdAt)
+                    VALUES ('${BrowserProfileEntity.DEFAULT_PROFILE_ID}', '${BrowserProfileEntity.DEFAULT_PROFILE_NAME}', 'blue', '${SearchEngine.GOOGLE.id}', 1, 0)
                     """.trimIndent(),
                 )
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS saved_logins (
                         id TEXT NOT NULL PRIMARY KEY,
+                        profileId TEXT NOT NULL,
                         host TEXT NOT NULL,
                         username TEXT NOT NULL,
                         encryptedPassword TEXT NOT NULL,
-                        iv TEXT NOT NULL,
-                        updatedAt INTEGER NOT NULL,
-                        profileId TEXT NOT NULL
+                        updatedAt INTEGER NOT NULL
                     )
                     """.trimIndent(),
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_saved_logins_host ON saved_logins (host)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_saved_logins_profileId ON saved_logins (profileId)")
             }
         }
 

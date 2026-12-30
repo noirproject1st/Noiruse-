@@ -85,6 +85,7 @@ class BrowserViewModel(
     private var historySearchJob: Job? = null
     private var restoredInitial = false
     private var privateSessionUnlocked = false
+    private var pendingExternalLaunchUrl: String? = null
 
     private sealed interface ActivePermissionHandle {
         data class Media(val request: PermissionRequest) : ActivePermissionHandle
@@ -337,7 +338,7 @@ class BrowserViewModel(
                 if (tabId == _uiState.value.currentActiveTabId) {
                     _uiState.update {
                         it.copy(
-                            findActiveIndex = if (numberOfMatches > 0) activeMatchOrdinal + 1 else 0,
+                            findActiveMatch = if (numberOfMatches > 0) activeMatchOrdinal + 1 else 0,
                             findTotalMatches = numberOfMatches,
                         )
                     }
@@ -2119,25 +2120,24 @@ class BrowserViewModel(
     private fun observePhase5() {
         viewModelScope.launch {
             browserPreferences.settings.collect { settings ->
-                webViewManager.updateGeneralDefaults(settings.textZoomPercent, settings.desktopSiteDefault)
+                webViewManager.updateGeneralDefaults(settings)
                 _uiState.update {
                     it.copy(
                         generalSettings = settings,
                         activeProfileId = settings.activeProfileId,
                     )
                 }
-                observeSavedLoginsForProfile(settings.activeProfileId)
             }
         }
         viewModelScope.launch {
             speechHelper.state.collect { speech ->
                 _uiState.update { it.copy(speechState = speech) }
-                speech.errorMessage?.let { msg -> showToast(msg) }
+                speech.error?.let { msg -> showToast(msg) }
             }
         }
         val repo = phase5Repository ?: return
         viewModelScope.launch {
-            repo.ensureDefaultProfile()
+            repo.ensureDefaultProfileExists()
         }
         viewModelScope.launch {
             repo.downloadsFlow.collect { items ->
@@ -2149,13 +2149,9 @@ class BrowserViewModel(
                 _uiState.update { it.copy(profiles = profiles) }
             }
         }
-    }
-
-    private fun observeSavedLoginsForProfile(profileId: String) {
-        val repo = phase5Repository ?: return
         loginObserveJob?.cancel()
         loginObserveJob = viewModelScope.launch {
-            repo.savedLoginsFlow(profileId).collect { list ->
+            repo.savedLoginsFlow.collect { list ->
                 _uiState.update { it.copy(savedLogins = list) }
             }
         }
@@ -2190,9 +2186,9 @@ class BrowserViewModel(
 
     fun setReaderTheme(theme: ReaderTheme) = browserPreferences.setReaderTheme(theme)
 
-    fun adjustReaderFontSize(delta: Int) {
-        val next = _uiState.value.generalSettings.readerFontSizeSp + delta
-        browserPreferences.setReaderFontSizeSp(next)
+    fun adjustReaderFontScale(delta: Float) {
+        val next = (_uiState.value.generalSettings.readerFontScale + delta).coerceIn(0.85f, 1.6f)
+        browserPreferences.setReaderFontScale(next)
     }
 
     fun listenToCurrentPage() {
@@ -2203,14 +2199,18 @@ class BrowserViewModel(
 
         val existingArticle = state.readerArticle
         if (state.isReaderOpen && existingArticle != null) {
-            val started = speechHelper.speak(existingArticle.title, existingArticle.toPlainSpeechText(), rate)
-            if (!started) showToast(appContext.getString(R.string.toast_listen_unavailable))
+            val text = existingArticle.fullSpeechText
+            if (text.isBlank()) {
+                showToast(appContext.getString(R.string.toast_listen_unavailable))
+            } else {
+                speechHelper.speak(existingArticle.title, text, rate)
+            }
             return
         }
 
         if (activeTab.isBlank) return
         webViewManager.extractReaderArticle(activeTab.id) { article ->
-            val speechText = article?.toPlainSpeechText().orEmpty()
+            val speechText = article?.fullSpeechText.orEmpty()
             if (speechText.isBlank()) {
                 showToast(appContext.getString(R.string.toast_listen_unavailable))
             } else {
@@ -2219,15 +2219,18 @@ class BrowserViewModel(
         }
     }
 
-    fun toggleSpeechPauseResume() = speechHelper.togglePauseResume()
+    fun toggleSpeechPlayPause() {
+        if (_uiState.value.speechState.isPlaying) {
+            speechHelper.pause()
+        } else {
+            speechHelper.resume()
+        }
+    }
 
-    fun cycleSpeechRate() {
-        val steps = BrowserPreferences.SPEECH_RATE_STEPS
-        val current = _uiState.value.generalSettings.speechRate
-        val idx = steps.indexOfFirst { kotlin.math.abs(it - current) < 0.05f }
-        val next = steps[(idx + 1) % steps.size]
-        browserPreferences.setSpeechRate(next)
-        speechHelper.setRate(next)
+    fun setSpeechRate(rate: Float) {
+        val clamped = rate.coerceIn(0.6f, 2.0f)
+        browserPreferences.setSpeechRate(clamped)
+        speechHelper.setRate(clamped)
     }
 
     fun stopSpeech() = speechHelper.stop()
@@ -2238,7 +2241,7 @@ class BrowserViewModel(
                 isPageActionsOpen = false,
                 isFindInPageOpen = true,
                 findQuery = "",
-                findActiveIndex = 0,
+                findActiveMatch = 0,
                 findTotalMatches = 0,
             )
         }
@@ -2261,7 +2264,7 @@ class BrowserViewModel(
             it.copy(
                 isFindInPageOpen = false,
                 findQuery = "",
-                findActiveIndex = 0,
+                findActiveMatch = 0,
                 findTotalMatches = 0,
             )
         }
@@ -2294,7 +2297,7 @@ class BrowserViewModel(
     fun toggleDesktopSiteForActiveTab() {
         val activeId = _uiState.value.currentActiveTabId ?: return
         val next = !webViewManager.isDesktopMode(activeId)
-        webViewManager.setDesktopMode(activeId, next, reload = true)
+        webViewManager.setDesktopMode(activeId, next)
         _uiState.update { it.copy(isDesktopSiteActive = next, isPageActionsOpen = false) }
         showToast(
             appContext.getString(
@@ -2304,36 +2307,57 @@ class BrowserViewModel(
     }
 
     fun setDesktopSiteDefault(enabled: Boolean) {
-        browserPreferences.setDesktopSiteDefault(enabled)
-        _uiState.value.activeProfile?.id?.let { profileId ->
-            viewModelScope.launch {
-                phase5Repository?.updateProfileDesktopDefault(profileId, enabled)
-            }
+        browserPreferences.setDesktopSiteByDefault(enabled)
+    }
+
+    fun setJavaScriptEnabled(enabled: Boolean) {
+        browserPreferences.setJavaScriptEnabled(enabled)
+    }
+
+    fun setOpenExternalAppsEnabled(enabled: Boolean) {
+        browserPreferences.setOpenExternalAppsEnabled(enabled)
+    }
+
+    fun setDefaultTextZoom(percent: Int) {
+        val clamped = percent.coerceIn(BrowserPreferences.MIN_TEXT_ZOOM, BrowserPreferences.MAX_TEXT_ZOOM)
+        browserPreferences.setDefaultTextZoom(clamped)
+        _uiState.value.currentActiveTabId?.let { activeId ->
+            webViewManager.setTextZoom(activeId, clamped)
         }
+        _uiState.update { it.copy(activeTextZoomPercent = clamped) }
     }
 
-    fun adjustTextZoom(deltaStep: Int) {
-        val steps = BrowserPreferences.TEXT_ZOOM_STEPS
-        val current = _uiState.value.generalSettings.textZoomPercent
-        val closestIdx = steps.indices.minByOrNull { kotlin.math.abs(steps[it] - current) } ?: 2
-        val targetIdx = (closestIdx + deltaStep).coerceIn(0, steps.lastIndex)
-        browserPreferences.setTextZoomPercent(steps[targetIdx])
+    fun adjustTextZoom(deltaPercent: Int) {
+        val activeId = _uiState.value.currentActiveTabId ?: return
+        val current = webViewManager.textZoomPercent(activeId)
+        val next = (current + deltaPercent).coerceIn(BrowserPreferences.MIN_TEXT_ZOOM, BrowserPreferences.MAX_TEXT_ZOOM)
+        webViewManager.setTextZoom(activeId, next)
+        _uiState.update { it.copy(activeTextZoomPercent = next) }
     }
 
-    fun resetTextZoom() = browserPreferences.setTextZoomPercent(100)
+    fun resetTextZoom() {
+        val activeId = _uiState.value.currentActiveTabId ?: return
+        webViewManager.setTextZoom(activeId, 100)
+        _uiState.update { it.copy(activeTextZoomPercent = 100) }
+    }
 
     fun setSearchEngine(engine: SearchEngine) {
         browserPreferences.setSearchEngine(engine)
-        val profileId = _uiState.value.activeProfileId
+        val activeProfile = _uiState.value.activeProfile ?: return
         viewModelScope.launch {
-            phase5Repository?.updateProfileSearchEngine(profileId, engine)
+            phase5Repository?.updateProfile(
+                id = activeProfile.id,
+                name = activeProfile.name,
+                colorKey = activeProfile.colorKey,
+                searchEngine = engine,
+            )
         }
     }
 
     fun pinCurrentPageToHomeScreen() {
         val activeTab = _uiState.value.activeTab ?: return
         _uiState.update { it.copy(isPageActionsOpen = false) }
-        val pinned = HomeShortcutHelper.pinWebsiteShortcut(appContext, activeTab.url, activeTab.title)
+        val pinned = HomeShortcutHelper.pinShortcutToHomeScreen(appContext, activeTab.url, activeTab.title)
         showToast(
             appContext.getString(
                 if (pinned) R.string.toast_shortcut_requested else R.string.toast_shortcut_unsupported,
@@ -2342,8 +2366,12 @@ class BrowserViewModel(
     }
 
     fun openExternalLaunchUrl(url: String) {
-        if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) return
-        createNewTab(openAddressEditor = false, initialUrl = url, inPrivateMode = false)
+        if (!HomeShortcutHelper.isSafeWebUrl(url)) return
+        if (_uiState.value.isRestoring) {
+            pendingExternalLaunchUrl = url
+            return
+        }
+        createNewTab(openAddressEditor = false, initialUrl = url)
     }
 
     private fun handleDownloadRequest(
@@ -2359,7 +2387,6 @@ class BrowserViewModel(
             userAgent = userAgent,
             contentDisposition = contentDisposition,
             mimeType = mimeType,
-            includeCookies = !isPrivate,
         )
         if (result == null) {
             showToast(appContext.getString(R.string.toast_download_failed))
@@ -2373,7 +2400,7 @@ class BrowserViewModel(
                     url = url,
                     fileName = result.fileName,
                     mimeType = result.mimeType,
-                    status = DownloadEntity.STATUS_PENDING,
+                    status = DownloadEntity.STATUS_RUNNING,
                 )
             }
         }
@@ -2397,22 +2424,13 @@ class BrowserViewModel(
     fun refreshDownloadStatuses() {
         val repo = phase5Repository ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            val all = repo.getAllDownloads()
-            all.forEach { item ->
-                if (item.status == DownloadEntity.STATUS_PENDING || item.status == DownloadEntity.STATUS_RUNNING) {
-                    val snap = DownloadHelper.queryStatus(appContext, item.systemDownloadId)
-                    if (snap != null && (snap.status != item.status || snap.totalBytes != item.totalBytes)) {
-                        repo.updateDownloadStatus(item.id, snap.status, snap.totalBytes)
-                    }
+            val running = repo.getRunningDownloads()
+            running.forEach { item ->
+                val snap = DownloadHelper.queryStatus(appContext, item.systemDownloadId)
+                if (snap != null && (snap.status != item.status || snap.totalBytes != item.sizeBytes || snap.localUri != item.localUri)) {
+                    repo.updateDownloadStatus(item.id, snap.status, snap.totalBytes, snap.localUri)
                 }
             }
-        }
-    }
-
-    fun openDownloadItem(item: DownloadEntity) {
-        val opened = DownloadHelper.openDownloadedFile(appContext, item.systemDownloadId, item.mimeType)
-        if (!opened) {
-            showToast(appContext.getString(R.string.toast_download_open_failed))
         }
     }
 
@@ -2437,15 +2455,14 @@ class BrowserViewModel(
         _uiState.update { it.copy(isProfilesSheetOpen = false) }
     }
 
-    fun createProfile(name: String, accentHex: String) {
+    fun createProfile(name: String, colorKey: String, engine: SearchEngine) {
         val repo = phase5Repository ?: return
         viewModelScope.launch {
             val profile = repo.createProfile(
                 name = name,
-                accentHex = accentHex,
-                searchEngine = _uiState.value.generalSettings.searchEngine,
-                desktopDefault = _uiState.value.generalSettings.desktopSiteDefault,
-            )
+                colorKey = colorKey,
+                searchEngine = engine,
+            ) ?: return@launch
             switchToProfileInternal(profile)
             showToast(appContext.getString(R.string.toast_profile_switched, profile.name))
         }
@@ -2454,7 +2471,6 @@ class BrowserViewModel(
     fun switchProfile(profileId: String) {
         val profile = _uiState.value.profiles.firstOrNull { it.id == profileId } ?: return
         viewModelScope.launch {
-            phase5Repository?.activateProfile(profile.id)
             switchToProfileInternal(profile)
             _uiState.update { it.copy(isProfilesSheetOpen = false) }
             showToast(appContext.getString(R.string.toast_profile_switched, profile.name))
@@ -2464,11 +2480,10 @@ class BrowserViewModel(
     private suspend fun switchToProfileInternal(profile: BrowserProfileEntity) {
         _uiState.value.activeTabId?.let { saveTabBundleSync(it) }
         browserPreferences.setActiveProfileId(profile.id)
-        browserPreferences.setSearchEngine(profile.searchEngine)
-        browserPreferences.setDesktopSiteDefault(profile.desktopDefault)
+        browserPreferences.setSearchEngine(SearchEngine.fromId(profile.searchEngineId))
 
-        val existingTabs = sessionRepository.tabDao.getAllTabs().filter { it.profileId == profile.id }
-        val existingGroups = sessionRepository.tabGroupDao.getAllGroups().filter { it.profileId == profile.id }
+        val existingTabs = sessionRepository.getAllTabs().filter { it.profileId == profile.id }
+        val existingGroups = _uiState.value.groups.filter { it.profileId == profile.id }
         val targetGroupId = existingGroups.firstOrNull()?.id ?: if (profile.id == BrowserProfileEntity.DEFAULT_PROFILE_ID) {
             TabGroupEntity.DEFAULT_GROUP_ID
         } else {
@@ -2501,6 +2516,8 @@ class BrowserViewModel(
                 isTabGridOpen = false,
                 isReaderOpen = false,
                 isFindInPageOpen = false,
+                activeTextZoomPercent = webViewManager.textZoomPercent(targetTabId),
+                isDesktopSiteActive = webViewManager.isDesktopMode(targetTabId),
             )
         }
     }
@@ -2509,20 +2526,28 @@ class BrowserViewModel(
         if (profileId == BrowserProfileEntity.DEFAULT_PROFILE_ID) return
         val repo = phase5Repository ?: return
         viewModelScope.launch {
-            repo.deleteProfile(profileId)
-            val fallback = repo.ensureDefaultProfile()
-            switchToProfileInternal(fallback)
+            val tabsToDestroy = sessionRepository.getAllTabs().filter { it.profileId == profileId }
+            tabsToDestroy.forEach { webViewManager.destroyTab(it.id) }
+            val deleted = repo.deleteProfileCascade(profileId)
+            if (deleted) {
+                repo.ensureDefaultProfileExists()
+                val fallback = _uiState.value.profiles.firstOrNull { it.isDefault }
+                    ?: BrowserProfileEntity(
+                        id = BrowserProfileEntity.DEFAULT_PROFILE_ID,
+                        name = BrowserProfileEntity.DEFAULT_PROFILE_NAME,
+                        isDefault = true,
+                    )
+                switchToProfileInternal(fallback)
+            }
         }
     }
 
     fun openAutofillSheet() {
-        val status = AutofillSystemHelper.inspect(appContext)
         _uiState.update {
             it.copy(
                 isSettingsSheetOpen = false,
                 isPageActionsOpen = false,
                 isAutofillSheetOpen = true,
-                passkeyStatus = status,
             )
         }
     }
@@ -2535,14 +2560,14 @@ class BrowserViewModel(
         val repo = phase5Repository ?: return
         viewModelScope.launch {
             val saved = repo.saveLogin(
-                host = host,
-                username = username,
-                plainPassword = password,
                 profileId = _uiState.value.activeProfileId,
+                rawHost = host,
+                username = username,
+                plaintextPassword = password,
             )
             showToast(
                 appContext.getString(
-                    if (saved != null) R.string.toast_login_saved else R.string.toast_login_save_failed,
+                    if (saved) R.string.toast_login_saved else R.string.toast_login_save_failed,
                 ),
             )
         }
@@ -2569,38 +2594,23 @@ class BrowserViewModel(
                 showToast(appContext.getString(R.string.toast_login_decrypt_failed))
                 return@launch
             }
-            webViewManager.fillCredentials(activeTab.id, login.username, password) { filledCount ->
+            webViewManager.fillCredentials(activeTab.id, login.username, password) { filled ->
                 _uiState.update { it.copy(isAutofillSheetOpen = false) }
                 showToast(
                     appContext.getString(
-                        if (filledCount > 0) R.string.toast_autofill_filled else R.string.toast_autofill_no_fields,
+                        if (filled) R.string.toast_autofill_filled else R.string.toast_autofill_no_fields,
                     ),
                 )
             }
         }
     }
 
-    fun copyDecryptedPassword(login: SavedLoginEntity) {
-        viewModelScope.launch {
-            val password = phase5Repository?.decryptPassword(login)
-            if (password == null) {
-                showToast(appContext.getString(R.string.toast_login_decrypt_failed))
-                return@launch
-            }
-            val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            clipboard?.setPrimaryClip(ClipData.newPlainText("Password", password))
-            showToast(appContext.getString(R.string.toast_password_copied))
-        }
-    }
-
     fun openSettingsSheet() {
-        val status = AutofillSystemHelper.inspect(appContext)
         _uiState.update {
             it.copy(
                 isPageActionsOpen = false,
                 isTabGridOpen = false,
                 isSettingsSheetOpen = true,
-                passkeyStatus = status,
             )
         }
     }
@@ -2608,6 +2618,7 @@ class BrowserViewModel(
     fun closeSettingsSheet() {
         _uiState.update { it.copy(isSettingsSheetOpen = false) }
     }
+
 
     override fun onCleared() {
         slowPageJob?.cancel()

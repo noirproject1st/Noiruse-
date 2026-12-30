@@ -111,7 +111,10 @@ fun SettingsSheet(
                     }
                 }
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.testTag("settings_list"),
+                ) {
                     item(key = "search_engine") {
                         Text(
                             text = stringResource(R.string.settings_search_engine),
