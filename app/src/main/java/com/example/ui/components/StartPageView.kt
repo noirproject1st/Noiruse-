@@ -128,7 +128,7 @@ fun StartPageView(
         null
     }
     val logoPreviewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.ic_noiruse_mark_1798477373219)
+        painterResource(R.drawable.ic_noiruse_logo)
     } else {
         null
     }
@@ -235,7 +235,7 @@ fun StartPageView(
                             elevation = 10.dp,
                         ) {
                             AsyncImage(
-                                model = R.drawable.ic_noiruse_mark_1798477373219,
+                                model = R.drawable.ic_noiruse_logo,
                                 contentDescription = stringResource(R.string.app_name),
                                 placeholder = logoPreviewPainter,
                                 error = logoPreviewPainter,

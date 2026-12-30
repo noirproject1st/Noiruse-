@@ -28,14 +28,10 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -103,9 +99,9 @@ fun SettingsSheet(
                     onClick = {},
                 )
                 .testTag("settings_sheet"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 20.dp,
+            shape = RoundedCornerShape(32.dp),
+            tier = GlassTier.SHEET,
+            elevation = 24.dp,
         ) {
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 SheetGrabHandle(
@@ -204,7 +200,7 @@ fun SettingsSheet(
                                 }
                             }
 
-                            Slider(
+                            NoiruseGlassSlider(
                                 value = glassConfig.intensity.coerceIn(0f, 1f),
                                 onValueChange = onSetLiquidGlassIntensity,
                                 modifier = Modifier
@@ -253,10 +249,10 @@ fun SettingsSheet(
                         Spacer(modifier = Modifier.height(6.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(SearchEngine.entries, key = { it.id }) { engine ->
-                                FilterChip(
+                                NoiruseGlassChip(
+                                    label = engine.displayName,
                                     selected = effectiveSearchEngine == engine,
                                     onClick = { onSelectSearchEngine(engine) },
-                                    label = { Text(engine.displayName) },
                                     modifier = Modifier.testTag("settings_engine_${engine.id}"),
                                 )
                             }
@@ -276,10 +272,10 @@ fun SettingsSheet(
                                 ThemeMode.LIGHT to R.string.theme_light,
                                 ThemeMode.DARK to R.string.theme_dark,
                             ).forEach { (mode, labelRes) ->
-                                FilterChip(
+                                NoiruseGlassChip(
+                                    label = stringResource(labelRes),
                                     selected = themeMode == mode,
                                     onClick = { onSelectThemeMode(mode) },
-                                    label = { Text(stringResource(labelRes)) },
                                     modifier = Modifier.testTag("settings_theme_${mode.name.lowercase()}"),
                                 )
                             }
@@ -395,16 +391,6 @@ fun SettingsSheet(
                                 onClick = onOpenDownloads,
                             )
                             SettingsLinkRow(
-                                icon = Icons.Rounded.Shield,
-                                title = stringResource(R.string.privacy_report_title),
-                                subtitle = null,
-                                tag = "settings_link_privacy",
-                                onClick = {
-                                    onDismiss()
-                                    onOpenPrivacyReport()
-                                },
-                            )
-                            SettingsLinkRow(
                                 icon = Icons.Rounded.Tune,
                                 title = stringResource(R.string.site_permissions_title),
                                 subtitle = null,
@@ -423,32 +409,6 @@ fun SettingsSheet(
                                     onDismiss()
                                     onOpenClearData()
                                 },
-                            )
-                        }
-                    }
-
-                    item(key = "limitations") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(glass.accentSoft, RoundedCornerShape(16.dp))
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_limitations_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_blur_honest_note),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_limitations_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -475,7 +435,11 @@ private fun SettingsToggleRow(
             Text(text = title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = Modifier.testTag(tag))
+        NoiruseGlassSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(tag),
+        )
     }
 }
 

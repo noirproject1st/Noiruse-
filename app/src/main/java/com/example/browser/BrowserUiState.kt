@@ -86,6 +86,7 @@ data class BrowserUiState(
     val isAddressEditing: Boolean = false,
     val addressInput: String = "",
     val clipboardText: String? = null,
+    val hasClipboardHint: Boolean = false,
     val isTabGridOpen: Boolean = false,
     val isGroupsSheetOpen: Boolean = false,
     val isRecentlyClosedSheetOpen: Boolean = false,

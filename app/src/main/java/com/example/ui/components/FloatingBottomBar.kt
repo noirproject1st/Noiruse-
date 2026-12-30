@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -93,6 +94,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.browser.BrowserUiState
 import com.example.ui.theme.NoiruseMotion
@@ -124,6 +126,7 @@ fun FloatingBottomBar(
     onOpenQuickPageMenu: () -> Unit,
     onOpenMoreMenu: () -> Unit,
     onSwitchTab: (Int) -> Boolean,
+    onPasteAndGo: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val activeUrl = uiState.activeTab?.url.orEmpty()
@@ -142,7 +145,7 @@ fun FloatingBottomBar(
         !uiState.isOnStartPage
 
     val bottomPadding by animateDpAsState(
-        targetValue = if (isCompact) 8.dp else 10.dp,
+        targetValue = if (isCompact) 6.dp else 10.dp,
         animationSpec = NoiruseMotion.dpSpring(),
         label = "barBottomPad",
     )
@@ -152,7 +155,7 @@ fun FloatingBottomBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .imePadding()
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = 10.dp)
             .padding(bottom = bottomPadding),
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -163,13 +166,8 @@ fun FloatingBottomBar(
                 else -> SingleBarMode.EXPANDED
             },
             transitionSpec = {
-                (fadeIn(NoiruseMotion.sharedSpring()) +
-                    scaleIn(
-                        initialScale = 0.92f,
-                        animationSpec = NoiruseMotion.sharedSpring(),
-                    )) togetherWith
-                    (fadeOut(NoiruseMotion.exitSpring()) +
-                        scaleOut(targetScale = 0.94f, animationSpec = NoiruseMotion.exitSpring()))
+                fadeIn(animationSpec = tween(durationMillis = 190, delayMillis = 90)) togetherWith
+                    fadeOut(animationSpec = tween(durationMillis = 110))
             },
             label = "singleBottomBarMode",
         ) { mode ->
@@ -177,11 +175,15 @@ fun FloatingBottomBar(
                 SingleBarMode.EDITING -> EditingAddressBar(
                     input = uiState.addressInput,
                     clipboardText = uiState.clipboardText,
-                    pageTintColor = pageTintColor,
+                    hasClipboardHint = uiState.hasClipboardHint,
                     onInputChange = onAddressInputChange,
                     onSubmit = { value ->
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSubmitAddress(value)
+                    },
+                    onPasteAndGo = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPasteAndGo()
                     },
                     onCancel = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -315,29 +317,30 @@ private fun SingleFloatingLiquidRow(
 
     Row(
         modifier = Modifier
-            .widthIn(max = 580.dp)
+            .widthIn(max = 600.dp)
             .fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Piece 1 (Left): Round Back glass button; Forward appears beside it ONLY when forward is possible.
         LiquidGlassSurface(
             shape = CircleShape,
+            tier = GlassTier.BAR,
             pageTintColor = pageTintColor,
-            elevation = 16.dp,
+            elevation = 14.dp,
             borderHighlightColor = if (isPrivateMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else null,
-            modifier = Modifier.height(52.dp),
+            modifier = Modifier.height(48.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.height(52.dp),
+                modifier = Modifier.height(48.dp),
             ) {
                 IconButton(
                     onClick = onBack,
                     enabled = canGoBack,
                     interactionSource = backInteraction,
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(48.dp)
                         .liquidPress(backInteraction, pressedScale = 0.88f)
                         .testTag("back_button"),
                 ) {
@@ -345,7 +348,7 @@ private fun SingleFloatingLiquidRow(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         contentDescription = stringResource(R.string.nav_back),
                         tint = if (canGoBack) contentColor else contentColor.copy(alpha = 0.30f),
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
 
@@ -376,10 +379,11 @@ private fun SingleFloatingLiquidRow(
 
         // Piece 2 (Middle): Rounded address capsule with page-menu icon (left), centered domain, Reload/X (right)
         LiquidGlassSurface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
+            tier = GlassTier.BAR,
             pageTintColor = pageTintColor,
             highlightShift = (dragOffset.value / maxOffsetPx).coerceIn(-1f, 1f),
-            elevation = if (isQuickPageMenuOpen) 22.dp else 16.dp,
+            elevation = if (isQuickPageMenuOpen) 20.dp else 14.dp,
             borderHighlightColor = when {
                 isQuickPageMenuOpen -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
                 isPrivateMode -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
@@ -387,7 +391,7 @@ private fun SingleFloatingLiquidRow(
             },
             modifier = Modifier
                 .weight(1f)
-                .height(52.dp)
+                .height(48.dp)
                 .graphicsLayer {
                     scaleX = capsuleScaleX
                     scaleY = capsuleScaleY
@@ -425,95 +429,100 @@ private fun SingleFloatingLiquidRow(
                 },
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically,
+                // Centered domain / placeholder tap target spans maximal unobstructed width
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = if (isOnStartPage) 16.dp else 38.dp)
+                        .liquidPress(addressInteraction, pressedScale = 0.96f)
+                        .clickable(
+                            interactionSource = addressInteraction,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onAddressBarTap,
+                        )
+                        .testTag("address_bar"),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    if (!isOnStartPage) {
-                        IconButton(
-                            onClick = onOpenQuickPageMenu,
-                            interactionSource = pageMenuInteraction,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .liquidPress(pageMenuInteraction, pressedScale = 0.86f)
-                                .testTag("page_menu_icon_button"),
-                        ) {
-                            PageMenuGlyphIcon(
-                                color = if (isQuickPageMenuOpen) MaterialTheme.colorScheme.primary else contentColor,
-                                contentDescription = stringResource(R.string.page_menu_desc),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.width(16.dp))
-                    }
-
-                    // Centered domain / placeholder tap target
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .liquidPress(addressInteraction, pressedScale = 0.96f)
-                            .clickable(
-                                interactionSource = addressInteraction,
-                                indication = null,
-                                role = Role.Button,
-                                onClick = onAddressBarTap,
-                            )
-                            .testTag("address_bar"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isOnStartPage || displayHost.isBlank()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (isPrivateMode) Icons.Rounded.Lock else Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = mutedColor,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.address_bar_placeholder),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                                    color = mutedColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        } else {
-                            Text(
-                                text = displayHost,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = contentColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-
-                    if (!isOnStartPage) {
-                        IconButton(
-                            onClick = onReloadOrStop,
-                            interactionSource = reloadInteraction,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .liquidPress(reloadInteraction, pressedScale = 0.86f)
-                                .testTag(if (isLoading) "stop_button" else "reload_button"),
+                    if (isOnStartPage || displayHost.isBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
-                                imageVector = if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
-                                contentDescription = stringResource(
-                                    if (isLoading) R.string.nav_stop else R.string.nav_reload,
+                                imageVector = if (isPrivateMode) Icons.Rounded.Lock else Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = mutedColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.address_bar_placeholder),
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
                                 ),
-                                tint = contentColor,
-                                modifier = Modifier.size(20.dp),
+                                color = mutedColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     } else {
-                        Spacer(modifier = Modifier.width(16.dp))
+                        val domainFontSize = when {
+                            displayHost.length > 20 -> 12.sp
+                            displayHost.length > 15 -> 13.sp
+                            else -> 14.sp
+                        }
+                        Text(
+                            text = displayHost,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = domainFontSize,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.15).sp,
+                            ),
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+
+                if (!isOnStartPage) {
+                    IconButton(
+                        onClick = onOpenQuickPageMenu,
+                        interactionSource = pageMenuInteraction,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(48.dp)
+                            .offset(x = (-3).dp)
+                            .liquidPress(pageMenuInteraction, pressedScale = 0.86f)
+                            .testTag("page_menu_icon_button"),
+                    ) {
+                        PageMenuGlyphIcon(
+                            color = if (isQuickPageMenuOpen) MaterialTheme.colorScheme.primary else contentColor,
+                            contentDescription = stringResource(R.string.page_menu_desc),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onReloadOrStop,
+                        interactionSource = reloadInteraction,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(48.dp)
+                            .offset(x = 3.dp)
+                            .liquidPress(reloadInteraction, pressedScale = 0.86f)
+                            .testTag(if (isLoading) "stop_button" else "reload_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                            contentDescription = stringResource(
+                                if (isLoading) R.string.nav_stop else R.string.nav_reload,
+                            ),
+                            tint = contentColor,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
 
@@ -540,18 +549,19 @@ private fun SingleFloatingLiquidRow(
             }
         }
 
-        // Piece 3 (Right): Round "•••" glass button that swells/stretches like a liquid drop when open
+        // Piece 3 (Right): Round "•••" glass button that morphs seamlessly into its popup menu
         LiquidGlassSurface(
             shape = CircleShape,
+            tier = GlassTier.BAR,
             pageTintColor = pageTintColor,
-            elevation = if (isMoreMenuOpen) 22.dp else 16.dp,
+            elevation = if (isMoreMenuOpen) 20.dp else 14.dp,
             borderHighlightColor = when {
                 isMoreMenuOpen -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
                 isPrivateMode -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                 else -> null
             },
             modifier = Modifier
-                .size(52.dp)
+                .size(48.dp)
                 .graphicsLayer {
                     scaleX = moreScaleX
                     scaleY = moreScaleY
@@ -569,7 +579,7 @@ private fun SingleFloatingLiquidRow(
                     imageVector = Icons.Rounded.MoreHoriz,
                     contentDescription = stringResource(R.string.more_menu_desc),
                     tint = if (isMoreMenuOpen) MaterialTheme.colorScheme.primary else contentColor,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -646,7 +656,7 @@ private fun CompactDomainPill(
     LiquidGlassSurface(
         modifier = Modifier
             .height(48.dp)
-            .widthIn(min = 138.dp, max = 240.dp)
+            .widthIn(min = 128.dp, max = 280.dp)
             .offset { IntOffset(dragOffset.value.roundToInt(), 0) }
             .pointerInput(canSwipeTabs) {
                 if (!canSwipeTabs) return@pointerInput
@@ -683,7 +693,7 @@ private fun CompactDomainPill(
             .semantics { contentDescription = restoreDesc }
             .testTag("compact_address_pill"),
         shape = RoundedCornerShape(50),
-        strong = true,
+        tier = GlassTier.BAR,
         pageTintColor = pageTintColor,
         highlightShift = (dragOffset.value / maxOffsetPx).coerceIn(-1f, 1f),
         elevation = 12.dp,
@@ -740,15 +750,17 @@ private fun CompactDomainPill(
 private fun EditingAddressBar(
     input: String,
     clipboardText: String?,
-    pageTintColor: Color?,
+    hasClipboardHint: Boolean,
     onInputChange: (String) -> Unit,
     onSubmit: (String) -> Unit,
+    onPasteAndGo: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val glass = NoiruseThemeTokens.glass
     val focusRequester = remember { FocusRequester() }
     val trimmed = input.trim()
     val looksLikeUrl = remember(trimmed) { UrlResolver.looksLikeUrl(trimmed) }
+    val showPasteHint = hasClipboardHint || (!clipboardText.isNullOrBlank() && clipboardText != trimmed)
     var textFieldValue by remember {
         mutableStateOf(
             TextFieldValue(
@@ -772,15 +784,15 @@ private fun EditingAddressBar(
     }
 
     Column(
-        modifier = Modifier.widthIn(max = 580.dp).fillMaxWidth(),
+        modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (trimmed.isNotEmpty() || !clipboardText.isNullOrBlank()) {
+        if (trimmed.isNotEmpty() || showPasteHint) {
             LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                strong = true,
-                elevation = 16.dp,
+                shape = RoundedCornerShape(24.dp),
+                tier = GlassTier.MENU,
+                elevation = 18.dp,
             ) {
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
                     if (trimmed.isNotEmpty()) {
@@ -814,7 +826,7 @@ private fun EditingAddressBar(
                         }
                     }
 
-                    if (!clipboardText.isNullOrBlank() && clipboardText != trimmed) {
+                    if (showPasteHint) {
                         if (trimmed.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
@@ -828,7 +840,13 @@ private fun EditingAddressBar(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .clickable { onSubmit(clipboardText) }
+                                .clickable {
+                                    if (!clipboardText.isNullOrBlank()) {
+                                        onSubmit(clipboardText)
+                                    } else {
+                                        onPasteAndGo()
+                                    }
+                                }
                                 .padding(horizontal = 16.dp)
                                 .testTag("paste_and_go_row"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -847,7 +865,7 @@ private fun EditingAddressBar(
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                                 Text(
-                                    text = clipboardText,
+                                    text = clipboardText ?: "Tap to paste link from clipboard",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -868,19 +886,18 @@ private fun EditingAddressBar(
             LiquidGlassSurface(
                 modifier = Modifier
                     .weight(1f)
-                    .height(52.dp),
-                shape = RoundedCornerShape(26.dp),
-                strong = true,
-                pageTintColor = pageTintColor,
+                    .height(50.dp),
+                shape = RoundedCornerShape(25.dp),
+                tier = GlassTier.MENU,
                 elevation = 16.dp,
                 borderHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
             ) {
-                val fg = glassContentColor(pageTintColor)
-                val muted = glassMutedContentColor(pageTintColor)
+                val fg = MaterialTheme.colorScheme.onSurface
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(50.dp)
                         .padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

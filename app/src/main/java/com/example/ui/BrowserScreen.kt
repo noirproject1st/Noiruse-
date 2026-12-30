@@ -4,8 +4,11 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -25,6 +28,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,13 +75,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.browser.BrowserViewModel
 import com.example.browser.LibraryTab
 import com.example.browser.SitePermissionKind
+import com.example.browser.WebViewManager
 import com.example.data.SitePermissionEntity
 import com.example.data.TabEntity
 import com.example.ui.components.AddBookmarkToDialog
@@ -94,6 +104,7 @@ import com.example.ui.components.LinkPreviewSheet
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.ListenMiniBar
 import com.example.ui.components.MoreMenuPopup
+import com.example.ui.components.NoiruseGlassPillButton
 import com.example.ui.components.PrivacyReportSheet
 import com.example.ui.components.PrivateLockOverlay
 import com.example.ui.components.ProfilesSheet
@@ -128,9 +139,31 @@ fun BrowserScreen(
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val fullscreenView by viewModel.fullscreenVideoView.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val view = LocalView.current
     val glass = NoiruseThemeTokens.glass
     val activeTab = uiState.activeTab
+
+    // Enter landscape + immersive mode whenever HTML5 fullscreen video is active
+    DisposableEffect(fullscreenView) {
+        val activity = context.findActivity()
+        val window = activity?.window
+        if (fullscreenView != null && activity != null && window != null) {
+            val previousOrientation = activity.requestedOrientation
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            onDispose {
+                activity.requestedOrientation = previousOrientation
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        } else {
+            onDispose { }
+        }
+    }
 
     // Zero-permission Android Photo Picker for custom Start Page wallpaper
     val wallpaperPicker = rememberLauncherForActivityResult(
@@ -190,7 +223,8 @@ fun BrowserScreen(
     }
 
     val isPrivateLocked = uiState.isPrivateMode && uiState.isPrivateLocked
-    val anyOverlayOpen = isPrivateLocked ||
+    val anyOverlayOpen = fullscreenView != null ||
+        isPrivateLocked ||
         uiState.isTabGridOpen ||
         uiState.isAddressEditing ||
         uiState.isGroupsSheetOpen ||
@@ -257,8 +291,8 @@ fun BrowserScreen(
         uiState.isOnStartPage -> 0.dp
         hideBarForPageInput -> 0.dp
         uiState.isToolbarManuallyHidden -> 0.dp
-        uiState.isBarCompact -> 62.dp
-        else -> 72.dp
+        uiState.isBarCompact -> 54.dp
+        else -> 66.dp
     }
     val animatedWebViewBottomInset by animateDpAsState(
         targetValue = targetWebViewBottomBarInset,
@@ -276,6 +310,7 @@ fun BrowserScreen(
 
     BackHandler(enabled = hasBackAction) {
         when {
+            fullscreenView != null -> viewModel.exitFullscreenVideo()
             uiState.pendingSitePermission != null -> viewModel.resolvePendingPermission(
                 allow = false,
                 rememberForSite = false,
@@ -489,50 +524,64 @@ fun BrowserScreen(
         ) {
             LiquidGlassSurface(
                 shape = RoundedCornerShape(22.dp),
-                strong = true,
-                elevation = 14.dp,
+                tier = com.example.ui.components.GlassTier.MENU,
+                elevation = 16.dp,
                 borderHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                 modifier = Modifier
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
                     .testTag("google_signin_banner"),
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.OpenInBrowser,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.google_signin_banner),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        onClick = { viewModel.openCurrentInCustomTab(context) },
-                        modifier = Modifier.testTag("google_signin_open_custom_tab"),
-                    ) {
-                        Text(stringResource(R.string.google_signin_open_custom_tab))
-                    }
-                    IconButton(
-                        onClick = viewModel::dismissGoogleSignInBanner,
-                        modifier = Modifier.testTag("google_signin_dismiss"),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.action_close),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
+                            imageVector = Icons.Rounded.OpenInBrowser,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(20.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.google_signin_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = viewModel::dismissGoogleSignInBanner,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("google_signin_dismiss"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.action_close),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        NoiruseGlassPillButton(
+                            label = stringResource(R.string.google_signin_open_custom_tab),
+                            onClick = { viewModel.openCurrentInCustomTab(context) },
+                            primary = true,
+                            modifier = Modifier.testTag("google_signin_open_custom_tab"),
                         )
                     }
                 }
@@ -578,6 +627,7 @@ fun BrowserScreen(
                 onOpenQuickPageMenu = viewModel::openQuickPageMenu,
                 onOpenMoreMenu = viewModel::openMoreMenu,
                 onSwitchTab = viewModel::switchAdjacentTab,
+                onPasteAndGo = viewModel::pasteAndGo,
             )
         }
 
@@ -1238,7 +1288,52 @@ fun BrowserScreen(
                     bottom = if (uiState.isTabGridOpen) 80.dp else 132.dp,
                 ),
         )
+        // HTML5 Fullscreen video overlay (YouTube, etc.) rendered above all browser chrome
+        val customFullscreenView = fullscreenView
+        if (customFullscreenView != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .testTag("fullscreen_video_overlay"),
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        FrameLayout(ctx).apply {
+                            setBackgroundColor(android.graphics.Color.BLACK)
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                        }
+                    },
+                    update = { container ->
+                        if (customFullscreenView.parent !== container) {
+                            (customFullscreenView.parent as? ViewGroup)?.removeView(customFullscreenView)
+                            container.removeAllViews()
+                            container.addView(
+                                customFullscreenView,
+                                FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                ),
+                            )
+                        }
+                    },
+                    onRelease = { container ->
+                        container.removeAllViews()
+                    },
+                )
+            }
+        }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
@@ -1248,6 +1343,8 @@ private fun ActiveWebViewHost(
     viewModel: BrowserViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val glass = NoiruseThemeTokens.glass
+    val containerBg = if (glass.isDark) WebViewManager.DARK_WEBVIEW_BG else WebViewManager.LIGHT_WEBVIEW_BG
     var currentWebView by remember(tab.id, webViewVersion) { mutableStateOf<WebView?>(null) }
 
     LaunchedEffect(tab.id, webViewVersion) {
@@ -1257,16 +1354,17 @@ private fun ActiveWebViewHost(
     val webView = currentWebView
     if (webView == null) {
         Box(
-            modifier = modifier.background(MaterialTheme.colorScheme.background),
+            modifier = modifier.background(Color(containerBg)),
             contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
     } else {
         AndroidView(
-            modifier = modifier,
+            modifier = modifier.background(Color(containerBg)),
             factory = { ctx ->
                 FrameLayout(ctx).apply {
+                    setBackgroundColor(containerBg)
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1274,6 +1372,7 @@ private fun ActiveWebViewHost(
                 }
             },
             update = { container ->
+                container.setBackgroundColor(containerBg)
                 viewModel.webViewManager.attachToContainer(container, webView)
             },
             onRelease = { container ->

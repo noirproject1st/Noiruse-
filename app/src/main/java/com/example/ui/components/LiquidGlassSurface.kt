@@ -12,12 +12,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -65,12 +62,26 @@ import kotlin.math.roundToInt
  * and other Compose-rendered layers).
  *
  * Honest Android platform note: Android WebView renders pixels inside a separate Chromium
- * compositor surface, so Haze / RenderEffect blur cannot reliably sample live WebView pixels
- * without expensive frame capture that hurts 90/120Hz scrolling. Over live webpages this surface
- * falls back cleanly to dynamic top/bottom page-color-tinted translucent glass with specular
- * rim highlights and soft shadows.
+ * compositor surface, so Haze / RenderEffect blur cannot sample live WebView pixels cheaply
+ * at 90/120Hz. Over live webpages, [GlassTier.MENU] and [GlassTier.SHEET] enforce denser
+ * frosted tints (~86-97%) so webpage text never mixes with menu/sheet text, while [GlassTier.BAR]
+ * adapts smoothly to the sampled page color.
  */
 val LocalNoiruseHazeState = staticCompositionLocalOf<HazeState?> { null }
+
+/**
+ * Surface hierarchy for Noiruse's shared iOS-27-inspired Liquid Glass system.
+ */
+enum class GlassTier {
+    /** Floating bottom toolbar capsules over live webpages or Start Page wallpaper. */
+    BAR,
+    /** Cards, chips, and compact controls over wallpaper or sheets. */
+    CARD,
+    /** Popups and quick panels where text legibility over live webpages is critical. */
+    MENU,
+    /** Bottom sheets, dialogs, and full-panel overlays. */
+    SHEET,
+}
 
 private const val LIQUID_SPECULAR_AGSL = """
 uniform float2 uSize;
@@ -80,28 +91,30 @@ uniform float uShift;
 
 half4 main(float2 fragCoord) {
     float2 uv = fragCoord / max(uSize, float2(1.0, 1.0));
-    float2 lightPos = float2(0.18 + uShift * 0.25, 0.08);
+    float2 lightPos = float2(0.16 + uShift * 0.25, 0.06);
     float dist = distance(uv, lightPos);
-    float caustics = smoothstep(0.95, 0.0, dist) * (0.14 + 0.08 * (1.0 - uIntensity));
-    float bottomRim = smoothstep(0.65, 1.0, uv.y) * (uDark > 0.5 ? 0.05 : 0.08);
-    float topLeftEdge = smoothstep(0.28, 0.0, length(float2(uv.x, uv.y * 1.4))) * 0.18;
+    float caustics = smoothstep(0.95, 0.0, dist) * (0.15 + 0.08 * (1.0 - uIntensity));
+    float bottomRim = smoothstep(0.68, 1.0, uv.y) * (uDark > 0.5 ? 0.06 : 0.08);
+    float topLeftEdge = smoothstep(0.30, 0.0, length(float2(uv.x, uv.y * 1.45))) * 0.20;
     float lum = caustics + topLeftEdge - bottomRim;
-    return half4(half3(1.0, 1.0, 1.0) * half(max(lum, 0.0)), half(max(lum, 0.0) * 0.55));
+    return half4(half3(1.0, 1.0, 1.0) * half(max(lum, 0.0)), half(max(lum, 0.0) * 0.52));
 }
 """
 
 /**
- * Shared iOS-26/27-inspired Liquid Glass surface used everywhere in Noiruse.
- * - Real 25dp backdrop blur + slight saturation boost over Compose layers (Start Page wallpaper) via Haze 2.2.
+ * Shared iOS-27-inspired Liquid Glass surface used across the entire Noiruse browser:
+ * - Real 24-28dp backdrop blur + slight saturation boost over Compose layers (Start Page wallpaper) via Haze 2.2.
  * - AGSL specular/caustic rim highlight on Android 13+ (API 33+).
- * - Responds live to the user's Liquid Glass slider (Ultra Clear -> Fully Tinted), Reduce Transparency,
- *   and Increase Contrast toggles.
+ * - Thin dark outer hairline + bright top-left specular rim + soft layered shadow.
+ * - Responds live to the user's Clear-to-Tinted slider, Reduce Transparency, and Increase Contrast toggles,
+ *   while enforcing readable minimum tints on [GlassTier.MENU] and [GlassTier.SHEET] over live webpages.
  */
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(28.dp),
     strong: Boolean = false,
+    tier: GlassTier = if (strong) GlassTier.SHEET else GlassTier.BAR,
     elevation: Dp = 14.dp,
     fillOverride: Color? = null,
     pageTintColor: Color? = null,
@@ -118,52 +131,54 @@ fun LiquidGlassSurface(
     val intensity = config.intensity.coerceIn(0f, 1f)
     val tintIsDark = pageTintColor?.let { it.luminance() < 0.45f } ?: glass.isDark
 
-    // Alpha curves respond smoothly from Ultra Clear (15%) -> Fully Tinted (88%)
     val baseFill = when {
-        fillOverride != null -> if (config.reduceTransparency) fillOverride.copy(alpha = 0.96f) else fillOverride
+        fillOverride != null -> {
+            if (config.reduceTransparency) fillOverride.copy(alpha = 0.98f) else fillOverride
+        }
         config.reduceTransparency -> {
-            if (pageTintColor != null) {
-                pageTintColor.copy(alpha = 0.96f)
-            } else if (tintIsDark) {
-                Color(0xF5151C28)
-            } else {
-                Color(0xF5EFF3FA)
+            when {
+                pageTintColor != null -> pageTintColor.copy(alpha = 0.97f)
+                tintIsDark -> Color(0xFA121722)
+                else -> Color(0xFAF2F5FB)
             }
         }
         pageTintColor != null -> {
-            val alpha = if (strong) {
-                (0.58f + 0.34f * intensity).coerceIn(0.45f, 0.94f)
-            } else {
-                (0.32f + 0.52f * intensity).coerceIn(0.24f, 0.88f)
+            val alpha = when (tier) {
+                GlassTier.MENU, GlassTier.SHEET -> (0.88f + 0.09f * intensity).coerceIn(0.88f, 0.97f)
+                GlassTier.CARD -> (0.68f + 0.24f * intensity).coerceIn(0.65f, 0.94f)
+                GlassTier.BAR -> (0.58f + 0.30f * intensity).coerceIn(0.54f, 0.90f)
             }
             pageTintColor.copy(alpha = alpha)
         }
         useRealBlur -> {
-            // Subtle 15-30% tint over blurred wallpaper so wallpaper colors shine right through
-            val alpha = if (strong) {
-                (0.24f + 0.44f * intensity).coerceIn(0.20f, 0.78f)
-            } else {
-                (0.14f + 0.38f * intensity).coerceIn(0.12f, 0.62f)
+            // Subtle genuine glass over blurred Start Page wallpaper via Haze 2.2
+            val alpha = when (tier) {
+                GlassTier.MENU -> (0.48f + 0.34f * intensity).coerceIn(0.46f, 0.86f)
+                GlassTier.SHEET -> (0.52f + 0.34f * intensity).coerceIn(0.50f, 0.88f)
+                GlassTier.CARD -> (0.22f + 0.38f * intensity).coerceIn(0.18f, 0.68f)
+                GlassTier.BAR -> (0.16f + 0.38f * intensity).coerceIn(0.14f, 0.62f)
             }
-            if (tintIsDark) Color(0xFF101622).copy(alpha = alpha) else Color(0xFFFFFFFF).copy(alpha = alpha)
+            if (tintIsDark) Color(0xFF0E131D).copy(alpha = alpha) else Color(0xFFFFFFFF).copy(alpha = alpha)
         }
         else -> {
-            val alpha = if (strong) {
-                (0.58f + 0.32f * intensity).coerceIn(0.45f, 0.92f)
-            } else {
-                (0.28f + 0.50f * intensity).coerceIn(0.20f, 0.84f)
+            // Live webpage fallback without Haze pixels: keep menus/sheets dense & super legible
+            val alpha = when (tier) {
+                GlassTier.MENU -> (0.86f + 0.10f * intensity).coerceIn(0.86f, 0.96f)
+                GlassTier.SHEET -> (0.90f + 0.07f * intensity).coerceIn(0.90f, 0.97f)
+                GlassTier.CARD -> (0.68f + 0.22f * intensity).coerceIn(0.66f, 0.92f)
+                GlassTier.BAR -> (0.58f + 0.30f * intensity).coerceIn(0.54f, 0.90f)
             }
-            if (tintIsDark) Color(0xFF131926).copy(alpha = alpha) else Color(0xFFF6F9FF).copy(alpha = alpha)
+            if (tintIsDark) Color(0xFF111622).copy(alpha = alpha) else Color(0xFFF5F8FE).copy(alpha = alpha)
         }
     }
 
     val blurModifier = if (useRealBlur && activeHazeState != null) {
-        val blurStyle = remember(intensity, strong) {
+        val blurStyle = remember(intensity, tier) {
             val satFilter = ColorFilter.colorMatrix(
                 ColorMatrix().apply { setToSaturation(1.24f) },
             )
             HazeBlurStyle {
-                blurRadius(if (strong) 28.dp else 24.dp)
+                blurRadius(if (tier == GlassTier.MENU || tier == GlassTier.SHEET) 28.dp else 24.dp)
                 colorEffects(
                     listOf(
                         HazeColorEffect.colorFilter(satFilter),
@@ -180,12 +195,12 @@ fun LiquidGlassSurface(
     }
 
     val contrastBoost = if (config.increaseContrast) 1.35f else 1f
-    val topRim = (if (tintIsDark) Color(0x88FFFFFF) else Color(0xF5FFFFFF)).let {
+    val topRim = (if (tintIsDark) Color(0x8FFFFFFF) else Color(0xFAFFFFFF)).let {
         it.copy(alpha = (it.alpha * contrastBoost).coerceAtMost(1f))
     }
-    val midRim = if (tintIsDark) Color(0x28FFFFFF) else Color(0x5AFFFFFF)
-    val bottomRim = if (tintIsDark) Color(0x30FFFFFF) else Color(0x320F1522)
-    val outerHairline = if (tintIsDark) Color(0x4D000000) else Color(0x1E0F1522)
+    val midRim = if (tintIsDark) Color(0x26FFFFFF) else Color(0x52FFFFFF)
+    val bottomRim = if (tintIsDark) Color(0x32FFFFFF) else Color(0x340F1522)
+    val outerHairline = if (tintIsDark) Color(0x66000000) else Color(0x260F1522)
 
     val rimBrush = if (borderHighlightColor != null) {
         Brush.linearGradient(
@@ -209,8 +224,8 @@ fun LiquidGlassSurface(
         }
     }
 
-    val sheenColor = if (tintIsDark) Color(0x2EFFFFFF) else Color(0x88FFFFFF)
-    val effectiveElevation = if (config.reduceTransparency) elevation * 0.6f else elevation
+    val sheenColor = if (tintIsDark) Color(0x28FFFFFF) else Color(0x7AFFFFFF)
+    val effectiveElevation = if (config.reduceTransparency) elevation * 0.55f else elevation
 
     Box(
         modifier = modifier
@@ -242,8 +257,12 @@ fun LiquidGlassSurface(
                     }
                 }
             }
-            .border(width = 0.6.dp, color = outerHairline, shape = shape)
-            .border(width = if (config.increaseContrast) 1.25.dp else 0.9.dp, brush = rimBrush, shape = shape),
+            .border(width = 0.65.dp, color = outerHairline, shape = shape)
+            .border(
+                width = if (config.increaseContrast) 1.25.dp else 0.9.dp,
+                brush = rimBrush,
+                shape = shape,
+            ),
         contentAlignment = contentAlignment,
         content = content,
     )

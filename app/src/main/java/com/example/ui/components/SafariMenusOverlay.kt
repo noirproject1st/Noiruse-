@@ -2,8 +2,6 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -35,11 +34,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.BookmarkRemove
-import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
@@ -53,7 +53,6 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Print
@@ -68,18 +67,15 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -98,6 +94,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -107,6 +104,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.browser.SitePermissionKind
@@ -119,9 +117,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Right "•••" popup menu morphing directly out of the bottom-right circle button.
- * Matches iOS 26 Safari: Share, Add to Bookmarks, Add Bookmark to..., divider,
- * New Tab, New Private Tab, divider, and two large side-by-side buttons: Bookmarks & All Tabs.
+ * Right "•••" popup menu that physically morphs out of the bottom-right 48dp circle button
+ * using an interruptible spring-driven geometry interpolation (width, height, corner radius,
+ * and anchor offset). Strictly follows the Noiruse app theme for consistent readability.
  */
 @Composable
 fun MoreMenuPopup(
@@ -143,193 +141,240 @@ fun MoreMenuPopup(
     onCycleThemeMode: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(NoiruseMotion.sharedSpring()) +
-            scaleIn(
-                initialScale = 0.16f,
-                transformOrigin = TransformOrigin(0.92f, 0.97f),
-                animationSpec = NoiruseMotion.sharedSpring(),
-            ),
-        exit = fadeOut(NoiruseMotion.exitSpring()) +
-            scaleOut(
-                targetScale = 0.16f,
-                transformOrigin = TransformOrigin(0.92f, 0.97f),
-                animationSpec = NoiruseMotion.exitSpring(),
-            ),
-        modifier = modifier.fillMaxSize(),
-    ) {
-        val glass = NoiruseThemeTokens.glass
-        var sharpened by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { sharpened = true }
-        val activeBlur by animateDpAsState(
-            targetValue = if (sharpened && visible) 0.dp else 8.dp,
-            animationSpec = NoiruseMotion.dpSpring(),
-            label = "moreMenuSharpen",
+    val morphProgress = remember { Animatable(if (visible) 1f else 0f) }
+
+    LaunchedEffect(visible) {
+        morphProgress.animateTo(
+            targetValue = if (visible) 1f else 0f,
+            animationSpec = if (visible) {
+                NoiruseMotion.sharedSpring()
+            } else {
+                NoiruseMotion.exitSpring()
+            },
         )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.14f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
+    }
+
+    val p = morphProgress.value.coerceIn(0f, 1.06f)
+    if (!visible && p <= 0.01f) return
+
+    val glass = NoiruseThemeTokens.glass
+    val density = LocalDensity.current
+    var measuredMenuHeightDp by remember { mutableStateOf(496.dp) }
+    val targetMenuHeightDp = measuredMenuHeightDp.coerceIn(220.dp, 540.dp)
+    val clamped = p.coerceIn(0f, 1f)
+
+    val containerWidth = lerp(48.dp, 268.dp, p.coerceAtLeast(0f))
+    val containerHeight = lerp(48.dp, targetMenuHeightDp, p.coerceAtLeast(0f))
+    val cornerRadius = lerp(24.dp, 30.dp, clamped)
+    val endPad = lerp(10.dp, 12.dp, clamped)
+    val bottomPad = lerp(10.dp, 68.dp, p.coerceAtLeast(0f))
+    val contentAlpha = ((clamped - 0.18f) / 0.72f).coerceIn(0f, 1f)
+    val buttonIconAlpha = (1f - clamped / 0.28f).coerceIn(0f, 1f)
+    val contentShiftPx = with(density) { (1f - clamped) * 14.dp.toPx() }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = (0.22f * clamped).coerceIn(0f, 0.22f)))
+            .then(
+                if (visible) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.BottomEnd,
+    ) {
+        LiquidGlassSurface(
+            shape = RoundedCornerShape(cornerRadius),
+            tier = GlassTier.MENU,
+            elevation = (10f + 14f * clamped).dp,
             contentAlignment = Alignment.BottomEnd,
+            modifier = Modifier
+                .navigationBarsPadding()
+                .padding(end = endPad, bottom = bottomPad)
+                .width(containerWidth)
+                .height(containerHeight)
+                .clickable(enabled = false, onClick = {})
+                .testTag("more_menu_popup"),
         ) {
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(30.dp),
-                strong = true,
-                pageTintColor = pageTintColor,
-                elevation = 24.dp,
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .padding(end = 14.dp, bottom = 74.dp)
-                    .width(268.dp)
-                    .heightIn(max = 540.dp)
-                    .progressiveBlur(activeBlur)
-                    .clickable(enabled = false, onClick = {})
-                    .testTag("more_menu_popup"),
-            ) {
-                val fg = glassContentColor(pageTintColor)
-                val muted = glassMutedContentColor(pageTintColor)
-                Column(
+            // Origin glyph fading out right as the circle expands into the menu
+            if (buttonIconAlpha > 0.01f) {
+                Box(
                     modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = 8.dp),
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = buttonIconAlpha },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    PopupMenuItemRow(
-                        icon = Icons.Rounded.IosShare,
-                        label = stringResource(R.string.menu_share),
-                        tint = if (isOnStartPage) muted else fg,
-                        enabled = !isOnStartPage,
-                        tag = "more_menu_share",
-                        onClick = {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+
+            val fg = MaterialTheme.colorScheme.onSurface
+            val disabledFg = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+            val dividerColor = glass.glassDivider
+
+            Column(
+                modifier = Modifier
+                    .requiredWidth(268.dp)
+                    .heightIn(max = 540.dp)
+                    .onSizeChanged { size ->
+                        if (size.height > 0) {
+                            measuredMenuHeightDp = with(density) { size.height.toDp() }
+                        }
+                    }
+                    .graphicsLayer {
+                        alpha = contentAlpha
+                        translationY = contentShiftPx
+                    }
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+            ) {
+                PopupMenuItemRow(
+                    icon = Icons.Rounded.IosShare,
+                    label = stringResource(R.string.menu_share),
+                    tint = if (isOnStartPage) disabledFg else fg,
+                    enabled = !isOnStartPage,
+                    tag = "more_menu_share",
+                    onClick = {
+                        if (!isOnStartPage) {
                             onDismiss()
                             onShare()
-                        },
-                    )
-                    PopupMenuItemRow(
-                        icon = if (isBookmarked) Icons.Rounded.BookmarkRemove else Icons.Rounded.BookmarkBorder,
-                        label = stringResource(
-                            if (isBookmarked) R.string.menu_remove_bookmark else R.string.menu_add_to_bookmarks,
-                        ),
-                        tint = if (isOnStartPage) muted else fg,
-                        enabled = !isOnStartPage,
-                        tag = "more_menu_bookmark",
-                        onClick = {
+                        }
+                    },
+                )
+                PopupMenuItemRow(
+                    icon = if (isBookmarked) Icons.Rounded.BookmarkRemove else Icons.Rounded.BookmarkBorder,
+                    label = stringResource(
+                        if (isBookmarked) R.string.menu_remove_bookmark else R.string.menu_add_to_bookmarks,
+                    ),
+                    tint = if (isOnStartPage) disabledFg else fg,
+                    enabled = !isOnStartPage,
+                    tag = "more_menu_bookmark",
+                    onClick = {
+                        if (!isOnStartPage) {
                             onDismiss()
                             onToggleBookmark()
-                        },
-                    )
-                    PopupMenuItemRow(
-                        icon = Icons.Rounded.BookmarkAdd,
-                        label = stringResource(R.string.menu_add_bookmark_to),
-                        tint = if (isOnStartPage) muted else fg,
-                        enabled = !isOnStartPage,
-                        tag = "more_menu_bookmark_to",
-                        onClick = {
+                        }
+                    },
+                )
+                PopupMenuItemRow(
+                    icon = Icons.Rounded.BookmarkAdd,
+                    label = stringResource(R.string.menu_add_bookmark_to),
+                    tint = if (isOnStartPage) disabledFg else fg,
+                    enabled = !isOnStartPage,
+                    tag = "more_menu_bookmark_to",
+                    onClick = {
+                        if (!isOnStartPage) {
                             onAddBookmarkTo()
-                        },
-                    )
+                        }
+                    },
+                )
 
-                    PopupDivider(glass.glassDivider)
+                PopupDivider(dividerColor)
 
-                    PopupMenuItemRow(
-                        icon = Icons.Rounded.Add,
-                        label = stringResource(R.string.menu_new_tab),
-                        tint = fg,
-                        tag = "more_menu_new_tab",
+                PopupMenuItemRow(
+                    icon = Icons.Rounded.Add,
+                    label = stringResource(R.string.menu_new_tab),
+                    tint = fg,
+                    tag = "more_menu_new_tab",
+                    onClick = {
+                        onDismiss()
+                        onNewTab()
+                    },
+                )
+                PopupMenuItemRow(
+                    icon = Icons.Rounded.Lock,
+                    label = stringResource(R.string.menu_new_private_tab),
+                    tint = fg,
+                    tag = "more_menu_new_private_tab",
+                    onClick = {
+                        onDismiss()
+                        onNewPrivateTab()
+                    },
+                )
+
+                PopupDivider(dividerColor)
+
+                PopupMenuItemRow(
+                    icon = Icons.Rounded.Shield,
+                    label = stringResource(R.string.menu_privacy_report),
+                    tint = fg,
+                    tag = "more_menu_privacy_report",
+                    onClick = {
+                        onDismiss()
+                        onOpenPrivacyReport()
+                    },
+                )
+                PopupMenuItemRow(
+                    icon = Icons.Rounded.Settings,
+                    label = stringResource(R.string.menu_settings),
+                    tint = fg,
+                    tag = "more_menu_settings",
+                    onClick = {
+                        onDismiss()
+                        onOpenSettings()
+                    },
+                )
+                val themeIcon = when (themeMode) {
+                    ThemeMode.AUTO -> Icons.Rounded.BrightnessAuto
+                    ThemeMode.LIGHT -> Icons.Rounded.LightMode
+                    ThemeMode.DARK -> Icons.Rounded.DarkMode
+                }
+                val themeLabel = when (themeMode) {
+                    ThemeMode.AUTO -> stringResource(R.string.theme_system)
+                    ThemeMode.LIGHT -> stringResource(R.string.theme_light)
+                    ThemeMode.DARK -> stringResource(R.string.theme_dark)
+                }
+                PopupMenuItemRow(
+                    icon = themeIcon,
+                    label = stringResource(R.string.menu_theme_mode, themeLabel),
+                    tint = fg,
+                    tag = "more_menu_theme",
+                    onClick = onCycleThemeMode,
+                )
+
+                PopupDivider(dividerColor)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BigMenuActionTile(
+                        icon = Icons.Rounded.Book,
+                        label = stringResource(R.string.menu_bookmarks),
+                        fg = fg,
+                        bg = fg.copy(alpha = 0.08f),
+                        tag = "more_menu_bookmarks_tile",
                         onClick = {
                             onDismiss()
-                            onNewTab()
+                            onOpenBookmarks()
                         },
+                        modifier = Modifier.weight(1f),
                     )
-                    PopupMenuItemRow(
-                        icon = Icons.Rounded.Lock,
-                        label = stringResource(R.string.menu_new_private_tab),
-                        tint = fg,
-                        tag = "more_menu_new_private_tab",
+                    BigMenuActionTile(
+                        icon = Icons.Rounded.Layers,
+                        label = stringResource(R.string.menu_all_tabs),
+                        fg = fg,
+                        bg = fg.copy(alpha = 0.08f),
+                        tag = "more_menu_all_tabs_tile",
                         onClick = {
                             onDismiss()
-                            onNewPrivateTab()
+                            onOpenAllTabs()
                         },
+                        modifier = Modifier.weight(1f),
                     )
-
-                    PopupDivider(glass.glassDivider)
-
-                    PopupMenuItemRow(
-                        icon = Icons.Rounded.Shield,
-                        label = stringResource(R.string.menu_privacy_report),
-                        tint = fg,
-                        tag = "more_menu_privacy_report",
-                        onClick = {
-                            onDismiss()
-                            onOpenPrivacyReport()
-                        },
-                    )
-                    PopupMenuItemRow(
-                        icon = Icons.Rounded.Settings,
-                        label = stringResource(R.string.menu_settings),
-                        tint = fg,
-                        tag = "more_menu_settings",
-                        onClick = {
-                            onDismiss()
-                            onOpenSettings()
-                        },
-                    )
-                    val themeIcon = when (themeMode) {
-                        ThemeMode.AUTO -> Icons.Rounded.BrightnessAuto
-                        ThemeMode.LIGHT -> Icons.Rounded.LightMode
-                        ThemeMode.DARK -> Icons.Rounded.DarkMode
-                    }
-                    val themeLabel = when (themeMode) {
-                        ThemeMode.AUTO -> stringResource(R.string.theme_system)
-                        ThemeMode.LIGHT -> stringResource(R.string.theme_light)
-                        ThemeMode.DARK -> stringResource(R.string.theme_dark)
-                    }
-                    PopupMenuItemRow(
-                        icon = themeIcon,
-                        label = stringResource(R.string.menu_theme_mode, themeLabel),
-                        tint = fg,
-                        tag = "more_menu_theme",
-                        onClick = onCycleThemeMode,
-                    )
-
-                    PopupDivider(glass.glassDivider)
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        BigMenuActionTile(
-                            icon = Icons.Rounded.Book,
-                            label = stringResource(R.string.menu_bookmarks),
-                            fg = fg,
-                            bg = fg.copy(alpha = 0.08f),
-                            tag = "more_menu_bookmarks_tile",
-                            onClick = {
-                                onDismiss()
-                                onOpenBookmarks()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        BigMenuActionTile(
-                            icon = Icons.Rounded.Layers,
-                            label = stringResource(R.string.menu_all_tabs),
-                            fg = fg,
-                            bg = fg.copy(alpha = 0.08f),
-                            tag = "more_menu_all_tabs_tile",
-                            onClick = {
-                                onDismiss()
-                                onOpenAllTabs()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
                 }
             }
         }
@@ -337,9 +382,9 @@ fun MoreMenuPopup(
 }
 
 /**
- * Compact panel that morphs out above the left side of the address capsule when tapping the
- * page-menu icon: Hide Distracting Items, Translate, divider, and bottom row
- * [Find on Page | smaller A | larger A | •••].
+ * Compact panel that springs up above the address capsule when tapping the page-menu icon:
+ * Hide Distracting Items, Translate, divider, and bottom row [Find on Page | A | A | •••].
+ * Uses the unified Noiruse glass theme without square blur flashes.
  */
 @Composable
 fun QuickPageMenuPanel(
@@ -361,32 +406,24 @@ fun QuickPageMenuPanel(
         visible = visible,
         enter = fadeIn(NoiruseMotion.sharedSpring()) +
             scaleIn(
-                initialScale = 0.28f,
+                initialScale = 0.34f,
                 transformOrigin = TransformOrigin(0.32f, 0.98f),
                 animationSpec = NoiruseMotion.sharedSpring(),
             ),
         exit = fadeOut(NoiruseMotion.exitSpring()) +
             scaleOut(
-                targetScale = 0.28f,
+                targetScale = 0.34f,
                 transformOrigin = TransformOrigin(0.32f, 0.98f),
                 animationSpec = NoiruseMotion.exitSpring(),
             ),
         modifier = modifier.fillMaxSize(),
     ) {
         val glass = NoiruseThemeTokens.glass
-        val darkPanelFill = Color(0xD8141822)
-        val darkPanelFg = Color(0xFFF5F7FB)
-        var sharpened by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { sharpened = true }
-        val activeBlur by animateDpAsState(
-            targetValue = if (sharpened && visible) 0.dp else 8.dp,
-            animationSpec = NoiruseMotion.dpSpring(),
-            label = "quickPanelSharpen",
-        )
+        val fg = MaterialTheme.colorScheme.onSurface
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.30f))
+                .background(Color.Black.copy(alpha = 0.24f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -396,21 +433,17 @@ fun QuickPageMenuPanel(
         ) {
             LiquidGlassSurface(
                 shape = RoundedCornerShape(30.dp),
-                strong = true,
-                fillOverride = darkPanelFill,
-                borderHighlightColor = Color(0x36FFFFFF),
+                tier = GlassTier.MENU,
                 elevation = 24.dp,
                 modifier = Modifier
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp)
-                    .padding(bottom = 74.dp)
+                    .padding(bottom = 68.dp)
                     .widthIn(max = 380.dp)
                     .fillMaxWidth()
-                    .progressiveBlur(activeBlur)
                     .clickable(enabled = false, onClick = {})
                     .testTag("quick_page_menu_panel"),
             ) {
-                val fg = darkPanelFg
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {
                     PopupMenuItemRow(
                         icon = Icons.Rounded.VisibilityOff,
@@ -526,10 +559,7 @@ fun QuickPageMenuPanel(
 }
 
 /**
- * Full "Page Menu" sheet matching iOS 26 Safari (00:23–00:24) with round X button and grouped cards:
- * - Page Actions: Privacy Report, Hide Toolbar, Request Desktop Website, Print, Report Issue, Connection Security
- * - Tab Actions: Add to Favorites, Add Bookmark, Add to Reading List, Move to Tab Group, Pin Tab
- * - Website Settings for <domain>: Request Desktop Website (switch), Use Reader Automatically (switch), Camera / Mic / Location (Ask / Allow / Deny)
+ * Full "Page Menu" sheet with round X button, Edit mode, and grouped Liquid Glass cards.
  */
 @Composable
 fun FullPageMenuSheet(
@@ -604,7 +634,7 @@ fun FullPageMenuSheet(
         ) {
             LiquidGlassSurface(
                 shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                strong = true,
+                tier = GlassTier.SHEET,
                 elevation = 24.dp,
                 modifier = Modifier
                     .widthIn(max = 580.dp)
@@ -620,7 +650,6 @@ fun FullPageMenuSheet(
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
-                    // Draggable header grab zone with round X button, centered Page Menu title, and working Edit button
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -715,7 +744,6 @@ fun FullPageMenuSheet(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        // Group 1: Page Actions (toggleable in real Edit mode, persisted by caller)
                         MenuSectionHeader(stringResource(R.string.page_section_actions))
                         MenuGroupedCard {
                             val trackerSubtitle = if (trackersBlockedOnPage <= 0) {
@@ -814,7 +842,6 @@ fun FullPageMenuSheet(
                             }
                         }
 
-                        // Group 2: Tab Actions
                         MenuSectionHeader(stringResource(R.string.page_section_tab_actions))
                         MenuGroupedCard {
                             GroupedActionRow(
@@ -842,7 +869,7 @@ fun FullPageMenuSheet(
                             )
                             PopupDivider(glass.glassDivider)
                             GroupedActionRow(
-                                icon = Icons.Rounded.MenuBook,
+                                icon = Icons.AutoMirrored.Rounded.MenuBook,
                                 title = stringResource(
                                     if (isInReadingList) R.string.reading_list_remove else R.string.reading_list_add,
                                 ),
@@ -876,7 +903,6 @@ fun FullPageMenuSheet(
                             )
                         }
 
-                        // Group 3: Website Settings for <domain>
                         MenuSectionHeader(stringResource(R.string.page_section_website_settings, displayDomain))
                         MenuGroupedCard {
                             GroupedSwitchRow(
@@ -940,13 +966,13 @@ fun HideModeFloatingBar(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInVertically { it },
-        exit = fadeOut() + slideOutVertically { it },
+        enter = fadeIn(NoiruseMotion.sharedSpring()) + slideInVertically { it },
+        exit = fadeOut(NoiruseMotion.exitSpring()) + slideOutVertically { it },
         modifier = modifier,
     ) {
         LiquidGlassSurface(
             shape = RoundedCornerShape(28.dp),
-            strong = true,
+            tier = GlassTier.MENU,
             elevation = 18.dp,
             borderHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
             modifier = Modifier
@@ -991,13 +1017,12 @@ fun HideModeFloatingBar(
                             Text(stringResource(R.string.hide_mode_reset))
                         }
                     }
-                    Button(
+                    NoiruseGlassPillButton(
+                        label = stringResource(R.string.hide_mode_done),
                         onClick = onDone,
-                        shape = RoundedCornerShape(50),
+                        primary = true,
                         modifier = Modifier.testTag("hide_mode_done"),
-                    ) {
-                        Text(stringResource(R.string.hide_mode_done))
-                    }
+                    )
                 }
             }
         }
@@ -1023,7 +1048,7 @@ fun AddBookmarkToDialog(
     ) {
         LiquidGlassSurface(
             shape = RoundedCornerShape(28.dp),
-            strong = true,
+            tier = GlassTier.MENU,
             elevation = 22.dp,
             modifier = Modifier
                 .widthIn(max = 380.dp)
@@ -1052,7 +1077,7 @@ fun AddBookmarkToDialog(
                     onClick = { onSelectFolder("", false) },
                 )
                 PopupMenuItemRow(
-                    icon = Icons.Rounded.MenuBook,
+                    icon = Icons.AutoMirrored.Rounded.MenuBook,
                     label = stringResource(R.string.menu_bookmark_folder_reading),
                     tint = MaterialTheme.colorScheme.onSurface,
                     tag = "bookmark_to_reading",
@@ -1066,15 +1091,18 @@ fun AddBookmarkToDialog(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-                    Button(
+                    NoiruseGlassPillButton(
+                        label = stringResource(R.string.action_save),
                         onClick = { onSelectFolder(customFolder.trim(), false) },
                         enabled = customFolder.isNotBlank(),
-                        shape = RoundedCornerShape(50),
-                    ) {
-                        Text(stringResource(R.string.action_save))
-                    }
+                        primary = true,
+                    )
                 }
             }
         }
@@ -1099,7 +1127,7 @@ fun ConnectionSecurityDialog(
     ) {
         LiquidGlassSurface(
             shape = RoundedCornerShape(28.dp),
-            strong = true,
+            tier = GlassTier.MENU,
             elevation = 22.dp,
             modifier = Modifier
                 .widthIn(max = 400.dp)
@@ -1139,9 +1167,11 @@ fun ConnectionSecurityDialog(
                     )
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Button(onClick = onDismiss, shape = RoundedCornerShape(50)) {
-                        Text(stringResource(R.string.action_close))
-                    }
+                    NoiruseGlassPillButton(
+                        label = stringResource(R.string.action_close),
+                        onClick = onDismiss,
+                        primary = true,
+                    )
                 }
             }
         }
@@ -1169,7 +1199,7 @@ fun ReportIssueDialog(
     ) {
         LiquidGlassSurface(
             shape = RoundedCornerShape(28.dp),
-            strong = true,
+            tier = GlassTier.MENU,
             elevation = 22.dp,
             modifier = Modifier
                 .widthIn(max = 420.dp)
@@ -1201,17 +1231,18 @@ fun ReportIssueDialog(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(onClick = { onCopy(note) }, shape = RoundedCornerShape(50)) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.report_issue_copy))
-                    }
-                    Button(onClick = { onShare(note) }, shape = RoundedCornerShape(50)) {
-                        Icon(Icons.Rounded.IosShare, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.report_issue_share))
-                    }
+                    NoiruseGlassPillButton(
+                        label = stringResource(R.string.report_issue_copy),
+                        onClick = { onCopy(note) },
+                        primary = false,
+                    )
+                    NoiruseGlassPillButton(
+                        label = stringResource(R.string.report_issue_share),
+                        onClick = { onShare(note) },
+                        primary = true,
+                    )
                 }
             }
         }
@@ -1239,7 +1270,7 @@ private fun PopupMenuItemRow(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .liquidPress(interaction, pressedScale = 0.96f)
+            .then(if (enabled) Modifier.liquidPress(interaction, pressedScale = 0.96f) else Modifier)
             .padding(horizontal = 18.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
@@ -1391,7 +1422,7 @@ private fun GroupedSwitchRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        NoiruseGlassSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

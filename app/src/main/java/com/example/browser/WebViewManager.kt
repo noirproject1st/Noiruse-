@@ -110,6 +110,10 @@ interface WebViewCallbacks {
         onPageColorSampled(tabId, topArgb ?: bottomArgb)
     }
     fun onElementHidden(tabId: String, url: String, selector: String) {}
+    fun onShowFullscreenVideo(view: View, callback: WebChromeClient.CustomViewCallback) {
+        callback.onCustomViewHidden()
+    }
+    fun onHideFullscreenVideo() {}
 }
 
 /**
@@ -161,6 +165,13 @@ class WebViewManager(
 
     @Volatile
     private var popupAllowedHosts: Set<String> = emptySet()
+
+    @Volatile
+    private var webViewBackgroundColorArgb: Int = DARK_WEBVIEW_BG
+
+    private var activeFullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private val lastBarFlipTimestampMs = mutableMapOf<String, Long>()
+    private val lastEmittedCompactState = mutableMapOf<String, Boolean>()
 
     private var onEvictListener: ((tabId: String, bundle: Bundle) -> Unit)? = null
     private val tabGroupProfiles = mutableMapOf<String, String>()
@@ -242,6 +253,30 @@ class WebViewManager(
         }
     }
 
+    fun updateThemeBackgroundColor(isDark: Boolean) {
+        val next = if (isDark) DARK_WEBVIEW_BG else LIGHT_WEBVIEW_BG
+        if (webViewBackgroundColorArgb == next) return
+        webViewBackgroundColorArgb = next
+        runOnMain {
+            pool.values.forEach { entry ->
+                if (!entry.isDestroyed) {
+                    runCatching { entry.view.setBackgroundColor(next) }
+                }
+            }
+        }
+    }
+
+    fun hideFullscreenVideo() {
+        runOnMain {
+            val cb = activeFullscreenCallback
+            activeFullscreenCallback = null
+            if (cb != null) {
+                runCatching { cb.onCustomViewHidden() }
+            }
+            callbacks.onHideFullscreenVideo()
+        }
+    }
+
     fun isDesktopMode(tabId: String): Boolean =
         tabDesktopModes[tabId] ?: generalSettings.desktopSiteByDefault
 
@@ -252,8 +287,22 @@ class WebViewManager(
             applyUserAgent(tabId, view, enabled)
             view.settings.useWideViewPort = true
             view.settings.loadWithOverviewMode = true
+            view.settings.layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
+            if (!enabled) {
+                runCatching { view.setInitialScale(0) }
+            }
             runCatching {
                 view.evaluateJavascript(PageToolsScripts.buildDesktopViewportJs(enabled), null)
+            }
+            val currentUrl = currentTabUrls[tabId].orEmpty().ifBlank { view.url.orEmpty() }
+            if (!enabled && currentUrl.isNotBlank() && currentUrl != ABOUT_BLANK) {
+                val mobileUrl = com.example.util.UrlResolver.toMobileUrlIfDesktopVariant(currentUrl)
+                if (mobileUrl != currentUrl) {
+                    currentTabUrls[tabId] = mobileUrl
+                    view.stopLoading()
+                    view.loadUrl(mobileUrl)
+                    return@runOnMain
+                }
             }
             view.reload()
         }
@@ -369,8 +418,18 @@ class WebViewManager(
     }
 
     private fun applyUserAgent(tabId: String, view: WebView, desktop: Boolean) {
-        val original = defaultUserAgents.getOrPut(tabId) {
-            runCatching { view.settings.userAgentString.orEmpty() }.getOrDefault("")
+        val cached = defaultUserAgents[tabId]
+        val original = if (!cached.isNullOrBlank() && cached != DESKTOP_USER_AGENT) {
+            cached
+        } else {
+            val fallback = runCatching { WebSettings.getDefaultUserAgent(applicationContext) }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() && it != DESKTOP_USER_AGENT }
+                ?: runCatching { view.settings.userAgentString.orEmpty() }.getOrDefault("")
+                    .takeIf { it.isNotBlank() && it != DESKTOP_USER_AGENT }
+                    .orEmpty()
+            if (fallback.isNotBlank()) defaultUserAgents[tabId] = fallback
+            fallback
         }
         runCatching {
             view.settings.userAgentString = if (desktop) DESKTOP_USER_AGENT else original
@@ -810,6 +869,7 @@ class WebViewManager(
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     private fun createConfiguredWebView(tabId: String, isPrivate: Boolean, groupId: String? = null): WebView {
         val webView = WebView(contextWrapper)
+        webView.setBackgroundColor(webViewBackgroundColorArgb)
         if (multiProfileSupported && !groupId.isNullOrBlank() && !isPrivate) {
             val safeProfileName = "grp_${groupId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(36)}"
             runCatching {
@@ -866,6 +926,7 @@ class WebViewManager(
             databaseEnabled = false
             loadWithOverviewMode = true
             useWideViewPort = true
+            layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
             builtInZoomControls = true
             displayZoomControls = false
             setSupportZoom(true)
@@ -886,6 +947,7 @@ class WebViewManager(
                 offscreenPreRaster = false
             }
         }
+        runCatching { webView.setInitialScale(0) }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             webView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
@@ -894,7 +956,10 @@ class WebViewManager(
             }
         }
 
-        defaultUserAgents[tabId] = runCatching { webView.settings.userAgentString.orEmpty() }.getOrDefault("")
+        val detectedUa = runCatching { webView.settings.userAgentString.orEmpty() }.getOrDefault("")
+            .takeIf { it.isNotBlank() && it != DESKTOP_USER_AGENT }
+            ?: runCatching { WebSettings.getDefaultUserAgent(applicationContext) }.getOrDefault("")
+        defaultUserAgents[tabId] = detectedUa
         val initialDesktop = tabDesktopModes[tabId] ?: generalSnapshot.desktopSiteByDefault
         if (initialDesktop) {
             applyUserAgent(tabId, webView, desktop = true)
@@ -911,24 +976,55 @@ class WebViewManager(
             Log.w(TAG, "CookieManager unavailable for tab $tabId", err)
         }
 
+        val density = applicationContext.resources.displayMetrics.density.coerceAtLeast(1f)
+        val jitterSlopPx = (4f * density).roundToInt()
+        val topExpandPx = (16f * density).roundToInt()
+        val compactMinScrollPx = (96f * density).roundToInt()
+        val compactDownThresholdPx = (72f * density).roundToInt()
+        val expandUpThresholdPx = (48f * density).roundToInt()
+
         webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
             if (!isLive(tabId, webView)) return@setOnScrollChangeListener
             val dy = scrollY - oldScrollY
             lastScrollY[tabId] = scrollY
-            if (abs(dy) > 4) {
-                // Cancel deferred scroll restore once the user actively scrolls.
+            if (abs(dy) > jitterSlopPx) {
                 pendingScrollRestore.remove(tabId)
             }
+
+            if (scrollY <= topExpandPx) {
+                scrollAccumulator[tabId] = 0
+                if (lastEmittedCompactState[tabId] != false) {
+                    lastEmittedCompactState[tabId] = false
+                    lastBarFlipTimestampMs[tabId] = android.os.SystemClock.uptimeMillis()
+                }
+                callbacks.onScrollChanged(tabId, scrollY, -1000)
+                return@setOnScrollChangeListener
+            }
+
+            if (abs(dy) < jitterSlopPx) return@setOnScrollChangeListener
+
+            val nowMs = android.os.SystemClock.uptimeMillis()
+            val lastFlip = lastBarFlipTimestampMs[tabId] ?: 0L
+            if (nowMs - lastFlip < BAR_FLIP_COOLDOWN_MS) {
+                scrollAccumulator[tabId] = 0
+                return@setOnScrollChangeListener
+            }
+
             val prevAcc = scrollAccumulator[tabId] ?: 0
             val sameDirection = (dy > 0 && prevAcc >= 0) || (dy < 0 && prevAcc <= 0)
             val nextAcc = if (sameDirection) prevAcc + dy else dy
             scrollAccumulator[tabId] = nextAcc
 
-            if (scrollY <= 12) {
+            val isCurrentlyCompact = lastEmittedCompactState[tabId] ?: false
+            if (!isCurrentlyCompact && nextAcc >= compactDownThresholdPx && scrollY >= compactMinScrollPx) {
                 scrollAccumulator[tabId] = 0
-                callbacks.onScrollChanged(tabId, scrollY, -1000)
-            } else if (abs(nextAcc) >= SCROLL_THRESHOLD_PX) {
+                lastEmittedCompactState[tabId] = true
+                lastBarFlipTimestampMs[tabId] = nowMs
+                callbacks.onScrollChanged(tabId, scrollY, nextAcc)
+            } else if (isCurrentlyCompact && nextAcc <= -expandUpThresholdPx) {
                 scrollAccumulator[tabId] = 0
+                lastEmittedCompactState[tabId] = false
+                lastBarFlipTimestampMs[tabId] = nowMs
                 callbacks.onScrollChanged(tabId, scrollY, nextAcc)
             }
         }
@@ -1115,6 +1211,9 @@ class WebViewManager(
                 runCatching {
                     view.evaluateJavascript(PageToolsScripts.buildDesktopViewportJs(true), null)
                 }
+            }
+            runCatching {
+                view.evaluateJavascript(PageToolsScripts.FOCUS_SCROLL_HELPER_JS, null)
             }
             samplePageColor(tabId)
             // Re-sample shortly after finish for SPAs (e.g. AI Studio, YouTube, Facebook)
@@ -1379,6 +1478,25 @@ class WebViewManager(
                 callbacks.onGeolocationPermissionRequest(tabId, isPrivate, origin, callback)
             }
         }
+
+        override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+            if (view == null || callback == null) return
+            if (activeFullscreenCallback != null) {
+                runCatching { callback.onCustomViewHidden() }
+                return
+            }
+            activeFullscreenCallback = callback
+            mainHandler.post {
+                callbacks.onShowFullscreenVideo(view, callback)
+            }
+        }
+
+        override fun onHideCustomView() {
+            activeFullscreenCallback = null
+            mainHandler.post {
+                callbacks.onHideFullscreenVideo()
+            }
+        }
     }
 
     private fun handleExternalScheme(uri: Uri): Boolean {
@@ -1498,7 +1616,9 @@ class WebViewManager(
         private const val ABOUT_BLANK = "about:blank"
         // Kept lean (3 live renderers) for mid-range phones & memory-constrained emulators.
         const val MAX_ACTIVE_WEBVIEWS = 3
-        private const val SCROLL_THRESHOLD_PX = 44
+        private const val BAR_FLIP_COOLDOWN_MS = 260L
+        const val DARK_WEBVIEW_BG = 0xFF0B0E14.toInt()
+        const val LIGHT_WEBVIEW_BG = 0xFFF3F6FB.toInt()
         const val ERROR_RENDERER_CRASHED = -1001
         const val ERROR_RENDERER_KILLED = -1002
         const val DESKTOP_USER_AGENT =

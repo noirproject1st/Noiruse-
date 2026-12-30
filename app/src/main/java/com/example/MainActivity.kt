@@ -101,6 +101,10 @@ class MainActivity : ComponentActivity() {
             val effectiveTopDark = if (uiState.isOnStartPage || uiState.isTabGridOpen || topIsDark == null) isDark else topIsDark
             val effectiveBottomDark = if (uiState.isOnStartPage || uiState.isTabGridOpen || bottomIsDark == null) isDark else bottomIsDark
 
+            LaunchedEffect(isDark) {
+                viewModel.webViewManager.updateThemeBackgroundColor(isDark)
+            }
+
             LaunchedEffect(effectiveTopDark, effectiveBottomDark, uiState.isOnStartPage, uiState.isTabGridOpen) {
                 val statusStyle = if (effectiveTopDark) {
                     SystemBarStyle.dark(Color.TRANSPARENT)

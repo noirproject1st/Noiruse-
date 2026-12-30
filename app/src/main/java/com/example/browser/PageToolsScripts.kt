@@ -368,12 +368,13 @@ object PageToolsScripts {
 
     /**
      * Adjusts viewport meta tag alongside User-Agent for genuine Desktop Website rendering.
+     * Tracks overrides with data-noiruse-desktop so switching back to mobile resets cleanly.
      */
     fun buildDesktopViewportJs(desktop: Boolean): String {
         val content = if (desktop) {
             "width=1280, initial-scale=0.35, user-scalable=yes"
         } else {
-            "width=device-width, initial-scale=1.0"
+            "width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes"
         }
         val quoted = JSONObject.quote(content)
         return """
@@ -381,13 +382,49 @@ object PageToolsScripts {
               try {
                 var vp = document.querySelector('meta[name="viewport"]');
                 if (!vp) {
+                  if (!${if (desktop) "true" else "false"}) return;
                   vp = document.createElement('meta');
                   vp.name = 'viewport';
                   (document.head || document.documentElement).appendChild(vp);
                 }
-                vp.content = $quoted;
+                if (${if (desktop) "true" else "false"}) {
+                  if (!vp.hasAttribute('data-noiruse-orig')) {
+                    vp.setAttribute('data-noiruse-orig', vp.content || '');
+                  }
+                  vp.setAttribute('data-noiruse-desktop', '1');
+                  vp.content = $quoted;
+                } else {
+                  var orig = vp.getAttribute('data-noiruse-orig');
+                  vp.removeAttribute('data-noiruse-desktop');
+                  vp.removeAttribute('data-noiruse-orig');
+                  vp.content = (orig && orig.trim()) ? orig : $quoted;
+                }
               } catch (e) {}
             })();
         """.trimIndent()
     }
+
+    /**
+     * Ensures focused inputs and nearby submit/Next buttons (such as Google Sign-In)
+     * remain visible above the soft keyboard once IME resizing finishes.
+     */
+    val FOCUS_SCROLL_HELPER_JS: String = """
+        (function() {
+          if (window.__noirFocusScrollInstalled) return;
+          window.__noirFocusScrollInstalled = true;
+          document.addEventListener('focusin', function(e) {
+            var el = e.target;
+            if (!el || !el.tagName) return;
+            var tag = el.tagName.toLowerCase();
+            if (tag !== 'input' && tag !== 'textarea' && tag !== 'select' && !el.isContentEditable) return;
+            setTimeout(function() {
+              try {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+              } catch (err) {
+                try { el.scrollIntoView(true); } catch (e2) {}
+              }
+            }, 320);
+          }, true);
+        })();
+    """.trimIndent()
 }

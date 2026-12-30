@@ -81,6 +81,9 @@ class BrowserViewModel(
     private val _uiState = MutableStateFlow(BrowserUiState(isOnline = connectivityMonitor.isOnline.value))
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
 
+    private val _fullscreenVideoView = MutableStateFlow<android.view.View?>(null)
+    val fullscreenVideoView: StateFlow<android.view.View?> = _fullscreenVideoView.asStateFlow()
+
     private val tabErrors = mutableMapOf<String, WebErrorState>()
     private val tabLoading = mutableMapOf<String, Boolean>()
     private val tabProgress = mutableMapOf<String, Float>()
@@ -118,8 +121,8 @@ class BrowserViewModel(
                 tabPageTrackers[tabId] = 0
                 val host = PrivacyRepository.normalizeHost(url)
                 val siteRule = _uiState.value.sitePermissions.firstOrNull { it.host == host }
-                if (siteRule != null && siteRule.desktopSite && !webViewManager.isDesktopMode(tabId)) {
-                    webViewManager.setDesktopMode(tabId, true)
+                if (siteRule != null && siteRule.desktopSite != webViewManager.isDesktopMode(tabId)) {
+                    webViewManager.setDesktopMode(tabId, siteRule.desktopSite)
                 }
                 val isGoogleAuth = CustomTabHelper.isGoogleSignInUrl(url)
                 updateTabMetaLocalAndDb(tabId, url, title = null)
@@ -429,6 +432,17 @@ class BrowserViewModel(
             override fun onElementHidden(tabId: String, url: String, selector: String) {
                 recordHiddenElement(tabId, url, selector)
             }
+
+            override fun onShowFullscreenVideo(
+                view: android.view.View,
+                callback: android.webkit.WebChromeClient.CustomViewCallback,
+            ) {
+                _fullscreenVideoView.value = view
+            }
+
+            override fun onHideFullscreenVideo() {
+                _fullscreenVideoView.value = null
+            }
         },
     ).apply {
         setOnEvictListener { evictedTabId, bundle ->
@@ -693,17 +707,38 @@ class BrowserViewModel(
     fun getThumbnailFile(tabId: String): File =
         sessionRepository.stateStorage.thumbnailFile(tabId)
 
+    fun exitFullscreenVideo() {
+        webViewManager.hideFullscreenVideo()
+        _fullscreenVideoView.value = null
+    }
+
     fun startAddressEditing() {
         val currentUrl = _uiState.value.activeTab?.url.orEmpty()
-        val clipboard = UrlResolver.extractClipboardText(appContext)
+        // Privacy fix: only check MIME hint without calling getPrimaryClip()!
+        val hasClipboardHint = UrlResolver.hasClipboardTextHint(appContext)
         _uiState.update {
             it.copy(
                 isAddressEditing = true,
                 isBarCompact = false,
                 addressInput = if (currentUrl == TabEntity.ABOUT_BLANK) "" else currentUrl,
-                clipboardText = clipboard,
+                clipboardText = null,
+                hasClipboardHint = hasClipboardHint,
             )
         }
+    }
+
+    /**
+     * Reads clipboard contents ONLY after the user explicitly taps "Paste & Go".
+     */
+    fun pasteAndGo() {
+        val text = UrlResolver.extractClipboardText(appContext)?.trim()
+        if (text.isNullOrEmpty()) {
+            _uiState.update { it.copy(hasClipboardHint = false, clipboardText = null) }
+            showToast("Clipboard is empty or has no text")
+            return
+        }
+        _uiState.update { it.copy(clipboardText = null, hasClipboardHint = false) }
+        submitAddress(text)
     }
 
     fun updateAddressInput(value: String) {
@@ -715,6 +750,8 @@ class BrowserViewModel(
             it.copy(
                 isAddressEditing = false,
                 addressInput = "",
+                clipboardText = null,
+                hasClipboardHint = false,
             )
         }
     }
@@ -939,7 +976,7 @@ class BrowserViewModel(
                 url = resolvedUrl,
                 title = if (resolvedUrl.isNotBlank()) UrlResolver.displayHost(resolvedUrl) else "",
             )
-            val clipboard = if (openAddressEditor) UrlResolver.extractClipboardText(appContext) else null
+            val hasHint = if (openAddressEditor) UrlResolver.hasClipboardTextHint(appContext) else false
             slowPageJob?.cancel()
             _uiState.update {
                 it.copy(
@@ -952,7 +989,8 @@ class BrowserViewModel(
                     isRecentlyClosedSheetOpen = false,
                     isAddressEditing = openAddressEditor && resolvedUrl.isBlank(),
                     addressInput = "",
-                    clipboardText = clipboard,
+                    clipboardText = null,
+                    hasClipboardHint = hasHint,
                     isBarCompact = false,
                     isLoading = resolvedUrl.isNotBlank(),
                     loadProgress = if (resolvedUrl.isNotBlank()) 0.08f else 0f,
@@ -983,7 +1021,7 @@ class BrowserViewModel(
             url = resolvedUrl,
             title = if (resolvedUrl.isNotBlank()) UrlResolver.displayHost(resolvedUrl) else "",
         )
-        val clipboard = if (openAddressEditor) UrlResolver.extractClipboardText(appContext) else null
+        val hasHint = if (openAddressEditor) UrlResolver.hasClipboardTextHint(appContext) else false
         slowPageJob?.cancel()
         viewModelScope.launch {
             sessionRepository.saveNewActiveTab(newTab)
@@ -998,7 +1036,8 @@ class BrowserViewModel(
                 isRecentlyClosedSheetOpen = false,
                 isAddressEditing = openAddressEditor && resolvedUrl.isBlank(),
                 addressInput = "",
-                clipboardText = clipboard,
+                clipboardText = null,
+                hasClipboardHint = hasHint,
                 isBarCompact = false,
                 isLoading = resolvedUrl.isNotBlank(),
                 loadProgress = if (resolvedUrl.isNotBlank()) 0.08f else 0f,
@@ -2871,6 +2910,7 @@ class BrowserViewModel(
     }
 
     fun openAddBookmarkToDialog() {
+        if (_uiState.value.isOnStartPage) return
         _uiState.update {
             it.copy(
                 isMoreMenuOpen = false,
@@ -2988,7 +3028,11 @@ class BrowserViewModel(
     fun toggleDesktopSiteForHost(host: String, enabled: Boolean) {
         val activeTab = _uiState.value.activeTab
         val clean = PrivacyRepository.normalizeHost(host)
-        if (clean.isNotBlank()) {
+        if (clean.isBlank()) {
+            toggleDesktopSiteForActiveTab()
+            return
+        }
+        if (!_uiState.value.isPrivateMode) {
             viewModelScope.launch {
                 privacyRepository.updateSitePermission(clean) { it.copy(desktopSite = enabled) }
             }
@@ -2996,6 +3040,11 @@ class BrowserViewModel(
         if (activeTab != null && PrivacyRepository.normalizeHost(activeTab.url) == clean) {
             webViewManager.setDesktopMode(activeTab.id, enabled)
             _uiState.update { it.copy(isDesktopSiteActive = enabled) }
+            showToast(
+                appContext.getString(
+                    if (enabled) R.string.toast_desktop_site_on else R.string.toast_desktop_site_off,
+                ),
+            )
         }
     }
 

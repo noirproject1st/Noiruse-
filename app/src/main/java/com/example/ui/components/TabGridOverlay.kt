@@ -137,10 +137,27 @@ fun TabGridOverlay(
             ),
         modifier = modifier.fillMaxSize(),
     ) {
+        val backdropBrush = if (glass.isDark) {
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors = listOf(
+                    androidx.compose.ui.graphics.Color(0xFA0A0E16),
+                    androidx.compose.ui.graphics.Color(0xF8101624),
+                    androidx.compose.ui.graphics.Color(0xFA090C13),
+                ),
+            )
+        } else {
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors = listOf(
+                    androidx.compose.ui.graphics.Color(0xFAEBF0F9),
+                    androidx.compose.ui.graphics.Color(0xF8F4F7FC),
+                    androidx.compose.ui.graphics.Color(0xFAE8EEF8),
+                ),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(glass.glassScrim),
+                .background(backdropBrush),
         ) {
             Column(
                 modifier = Modifier
@@ -783,7 +800,7 @@ private fun TabPreviewCard(
                     ) {
                         if (tab.isBlank) {
                             AsyncImage(
-                                model = R.drawable.ic_noiruse_mark_1798477373219,
+                                model = R.drawable.ic_noiruse_logo,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
