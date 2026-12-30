@@ -126,6 +126,87 @@ object PrivacyBlocker {
         "/telemetry/",
     )
 
+    @Volatile
+    private var dynamicAdDomains: Set<String> = AD_DOMAINS
+
+    @Volatile
+    private var dynamicTrackerDomains: Set<String> = TRACKER_DOMAINS
+
+    @Volatile
+    private var dynamicAdPathTokens: List<String> = AD_PATH_TOKENS
+
+    @Volatile
+    private var dynamicTrackerPathTokens: List<String> = TRACKER_PATH_TOKENS
+
+    @Volatile
+    private var assetRulesLoaded: Boolean = false
+
+    fun loadFromAssets(context: android.content.Context) {
+        if (assetRulesLoaded) return
+        runCatching {
+            val content = context.assets.open("easylist_subset.txt")
+                .bufferedReader()
+                .use { it.readText() }
+            val parsed = parseEasyList(content)
+            if (parsed.adDomains.isNotEmpty()) {
+                dynamicAdDomains = AD_DOMAINS + parsed.adDomains
+            }
+            if (parsed.trackerDomains.isNotEmpty()) {
+                dynamicTrackerDomains = TRACKER_DOMAINS + parsed.trackerDomains
+            }
+            if (parsed.adPaths.isNotEmpty()) {
+                dynamicAdPathTokens = (AD_PATH_TOKENS + parsed.adPaths).distinct()
+            }
+            if (parsed.trackerPaths.isNotEmpty()) {
+                dynamicTrackerPathTokens = (TRACKER_PATH_TOKENS + parsed.trackerPaths).distinct()
+            }
+            assetRulesLoaded = true
+        }
+    }
+
+    data class ParsedEasyList(
+        val adDomains: Set<String>,
+        val trackerDomains: Set<String>,
+        val adPaths: List<String>,
+        val trackerPaths: List<String>,
+    )
+
+    fun parseEasyList(text: String): ParsedEasyList {
+        val adDomains = HashSet<String>()
+        val trackerDomains = HashSet<String>()
+        val adPaths = ArrayList<String>()
+        val trackerPaths = ArrayList<String>()
+        var isTrackerSection = false
+        text.lineSequence().forEach { rawLine ->
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("!")) return@forEach
+            if (line.equals("[AD]", ignoreCase = true)) {
+                isTrackerSection = false
+                return@forEach
+            }
+            if (line.equals("[TRACKER]", ignoreCase = true)) {
+                isTrackerSection = true
+                return@forEach
+            }
+            if (line.startsWith("||")) {
+                val domain = line.removePrefix("||").substringBefore('^').substringBefore('/').trim().lowercase()
+                if (domain.isNotEmpty() && domain.contains('.')) {
+                    if (isTrackerSection) trackerDomains.add(domain) else adDomains.add(domain)
+                }
+            } else if (line.startsWith("/")) {
+                val token = line.substringBefore('$').lowercase()
+                if (token.length >= 4) {
+                    if (isTrackerSection) trackerPaths.add(token) else adPaths.add(token)
+                }
+            }
+        }
+        return ParsedEasyList(adDomains, trackerDomains, adPaths, trackerPaths)
+    }
+
+    fun loadedRuleCount(): Int =
+        dynamicAdDomains.size + dynamicTrackerDomains.size +
+            dynamicAdPathTokens.size + dynamicTrackerPathTokens.size
+
     /**
      * Checks whether [requestUrl] should be blocked when loaded from [pageUrl].
      * Never blocks first-party requests or pages on [allowlistedHosts].
@@ -161,10 +242,10 @@ object PrivacyBlocker {
         val pathAndQuery = (reqUri.encodedPath.orEmpty() + "?" + reqUri.encodedQuery.orEmpty()).lowercase()
 
         if (blockAds) {
-            if (matchesDomainSet(reqHost, AD_DOMAINS)) {
+            if (matchesDomainSet(reqHost, dynamicAdDomains)) {
                 return BlockMatch(host = reqHost, category = CATEGORY_AD)
             }
-            if (AD_PATH_TOKENS.any { pathAndQuery.contains(it) }) {
+            if (dynamicAdPathTokens.any { pathAndQuery.contains(it) }) {
                 return BlockMatch(host = reqHost, category = CATEGORY_AD)
             }
         }
@@ -175,10 +256,10 @@ object PrivacyBlocker {
                 if (pathAndQuery.contains("pixel") || pathAndQuery.contains("/v3/")) {
                     return BlockMatch(host = reqHost, category = CATEGORY_TRACKER)
                 }
-            } else if (matchesDomainSet(reqHost, TRACKER_DOMAINS)) {
+            } else if (matchesDomainSet(reqHost, dynamicTrackerDomains)) {
                 return BlockMatch(host = reqHost, category = CATEGORY_TRACKER)
             }
-            if (TRACKER_PATH_TOKENS.any { pathAndQuery.contains(it) }) {
+            if (dynamicTrackerPathTokens.any { pathAndQuery.contains(it) }) {
                 return BlockMatch(host = reqHost, category = CATEGORY_TRACKER)
             }
         }

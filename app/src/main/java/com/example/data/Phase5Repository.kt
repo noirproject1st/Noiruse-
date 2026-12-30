@@ -41,6 +41,10 @@ class Phase5Repository(
         return entity
     }
 
+    suspend fun upsertDownload(entity: DownloadEntity) {
+        downloadDao.upsert(entity)
+    }
+
     suspend fun getRunningDownloads(): List<DownloadEntity> = downloadDao.getRunning()
 
     suspend fun updateDownloadStatus(id: String, status: String, sizeBytes: Long, localUri: String) {

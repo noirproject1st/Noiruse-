@@ -18,6 +18,7 @@ import com.example.data.TabEntity
 import com.example.data.TabGroupEntity
 import com.example.data.ThemeMode
 import com.example.data.TrackerHostCount
+import com.example.util.ConnectionSecurityInfo
 import com.example.util.SpeechState
 import com.example.util.UrlResolver
 
@@ -149,6 +150,23 @@ data class BrowserUiState(
     val isProfilesSheetOpen: Boolean = false,
     val isAutofillSheetOpen: Boolean = false,
     val isSettingsSheetOpen: Boolean = false,
+    // Noir Browser iOS 26 Liquid Glass UI state
+    val isMoreMenuOpen: Boolean = false,
+    val isQuickPageMenuOpen: Boolean = false,
+    val isPageMenuSheetOpen: Boolean = false,
+    val isAddBookmarkToOpen: Boolean = false,
+    val isHideModeActive: Boolean = false,
+    val hiddenSelectorsForCurrentHost: List<String> = emptyList(),
+    val isConnectionSecurityOpen: Boolean = false,
+    val connectionSecurityInfo: ConnectionSecurityInfo? = null,
+    val isReportIssueOpen: Boolean = false,
+    val isToolbarManuallyHidden: Boolean = false,
+    val sampledPageColorArgb: Int? = null,
+    val currentPageTrackersBlocked: Int = 0,
+    val isMultiProfileSupported: Boolean = false,
+    val showGoogleSignInBanner: Boolean = false,
+    val isTranslatingOnDevice: Boolean = false,
+    val downloadProgressBytes: Map<String, Pair<Long, Long>> = emptyMap(),
 ) {
     val activeProfile: BrowserProfileEntity?
         get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()

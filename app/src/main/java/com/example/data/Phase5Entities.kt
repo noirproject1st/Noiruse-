@@ -17,6 +17,7 @@ data class DownloadEntity(
 ) {
     companion object {
         const val STATUS_RUNNING = "running"
+        const val STATUS_PAUSED = "paused"
         const val STATUS_COMPLETED = "completed"
         const val STATUS_FAILED = "failed"
     }

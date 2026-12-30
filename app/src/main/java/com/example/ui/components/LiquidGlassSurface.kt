@@ -6,21 +6,27 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.NoiruseThemeTokens
 
 /**
- * Lightweight liquid-glass surface with frosted layered fill, directional specular
- * rim lighting, and soft ambient shadow designed to stay smooth at 60fps on mid-range phones.
+ * Translucent iOS-26-inspired Liquid Glass surface.
+ *
+ * Note on Android WebView: Chromium renders web pixels in a separate compositor surface, so
+ * Compose RenderEffect/blur layers cannot reliably sample live WebView pixels across devices.
+ * To keep 60fps smoothness on all API levels (minSdk 24+), this surface uses translucent
+ * frosted layering tinted dynamically from the page's sampled theme/background color,
+ * paired with directional specular rim highlights and soft ambient shadows.
  */
 @Composable
 fun LiquidGlassSurface(
@@ -29,22 +35,33 @@ fun LiquidGlassSurface(
     strong: Boolean = false,
     elevation: Dp = 14.dp,
     fillOverride: Color? = null,
+    pageTintColor: Color? = null,
     borderHighlightColor: Color? = null,
+    contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val glass = NoiruseThemeTokens.glass
-    val baseFill = fillOverride ?: if (strong) glass.glassFillStrong else glass.glassFill
+    val tintIsDark = pageTintColor?.let { it.luminance() < 0.45f } ?: glass.isDark
+    val baseFill = when {
+        fillOverride != null -> fillOverride
+        pageTintColor != null -> pageTintColor.copy(alpha = if (strong) 0.90f else 0.78f)
+        strong -> glass.glassFillStrong
+        else -> glass.glassFill
+    }
+
+    val topBorder = if (tintIsDark) Color(0x5CFFFFFF) else Color(0xF0FFFFFF)
+    val midBorder = if (tintIsDark) Color(0x1EFFFFFF) else Color(0x55FFFFFF)
+    val bottomBorder = if (tintIsDark) Color(0x28FFFFFF) else Color(0x260F1522)
+    val sheenColor = if (tintIsDark) Color(0x24FFFFFF) else Color(0x94FFFFFF)
     val rimBrush = if (borderHighlightColor != null) {
         Brush.linearGradient(
             colors = listOf(
-                borderHighlightColor.copy(alpha = 0.85f),
-                borderHighlightColor.copy(alpha = 0.45f),
+                borderHighlightColor.copy(alpha = 0.92f),
+                borderHighlightColor.copy(alpha = 0.48f),
             ),
         )
     } else {
-        Brush.verticalGradient(
-            colors = listOf(glass.glassBorderTop, glass.glassBorderBottom),
-        )
+        Brush.verticalGradient(colors = listOf(topBorder, midBorder, bottomBorder))
     }
 
     Box(
@@ -58,25 +75,40 @@ fun LiquidGlassSurface(
             .clip(shape)
             .background(baseFill)
             .drawBehind {
-                // Subtle top curved specular sheen mimicking optical glass
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(
-                            glass.glassInnerSheen,
-                            Color.Transparent,
-                        ),
+                        colors = listOf(sheenColor, Color.Transparent),
                         startY = 0f,
-                        endY = size.height * 0.48f,
+                        endY = size.height * 0.54f,
                     ),
                 )
-                drawLine(
-                    color = glass.glassBorderTop.copy(alpha = if (glass.isDark) 0.25f else 0.55f),
-                    start = Offset(size.width * 0.12f, 1f),
-                    end = Offset(size.width * 0.88f, 1f),
-                    strokeWidth = 1.2f,
-                )
             }
-            .border(width = 1.dp, brush = rimBrush, shape = shape),
+            .border(width = 0.9.dp, brush = rimBrush, shape = shape),
+        contentAlignment = contentAlignment,
         content = content,
     )
+}
+
+/**
+ * Returns a high-contrast foreground color (icon/text) suitable for rendering on top of
+ * an optional dynamically sampled webpage background color.
+ */
+@Composable
+fun glassContentColor(pageTintColor: Color?): Color {
+    val glass = NoiruseThemeTokens.glass
+    return if (pageTintColor != null) {
+        if (pageTintColor.luminance() < 0.45f) Color(0xFFF5F7FB) else Color(0xFF10131A)
+    } else {
+        glass.iconPrimary
+    }
+}
+
+@Composable
+fun glassMutedContentColor(pageTintColor: Color?): Color {
+    val glass = NoiruseThemeTokens.glass
+    return if (pageTintColor != null) {
+        if (pageTintColor.luminance() < 0.45f) Color(0xB8F5F7FB) else Color(0x9910131A)
+    } else {
+        glass.iconPrimary.copy(alpha = 0.68f)
+    }
 }

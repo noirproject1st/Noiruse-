@@ -1,6 +1,10 @@
 package com.example.ui
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -20,19 +24,31 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -51,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -58,23 +76,32 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.browser.BrowserViewModel
+import com.example.browser.LibraryTab
+import com.example.browser.SitePermissionKind
+import com.example.data.SitePermissionEntity
 import com.example.data.TabEntity
+import com.example.ui.components.AddBookmarkToDialog
 import com.example.ui.components.AutofillVaultSheet
 import com.example.ui.components.ClearDataSheet
+import com.example.ui.components.ConnectionSecurityDialog
 import com.example.ui.components.DownloadsSheet
 import com.example.ui.components.EdgeSwipeBackForwardOverlay
 import com.example.ui.components.FindInPageBar
 import com.example.ui.components.FloatingBottomBar
+import com.example.ui.components.FullPageMenuSheet
+import com.example.ui.components.HideModeFloatingBar
 import com.example.ui.components.LibrarySheet
 import com.example.ui.components.LinkPreviewSheet
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.ListenMiniBar
-import com.example.ui.components.PageActionsSheet
+import com.example.ui.components.MoreMenuPopup
 import com.example.ui.components.PrivacyReportSheet
 import com.example.ui.components.PrivateLockOverlay
 import com.example.ui.components.ProfilesSheet
+import com.example.ui.components.QuickPageMenuPanel
 import com.example.ui.components.ReaderOverlay
 import com.example.ui.components.RecentlyClosedSheet
+import com.example.ui.components.ReportIssueDialog
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.SitePermissionPromptDialog
 import com.example.ui.components.SitePermissionsSheet
@@ -88,8 +115,6 @@ import com.example.ui.components.TranslateSheet
 import com.example.ui.components.UndoTabClosedBanner
 import com.example.ui.components.WebErrorOverlay
 import com.example.ui.theme.NoiruseThemeTokens
-import com.example.util.AutofillSystemHelper
-import com.example.util.DownloadHelper
 import com.example.util.PrivateLockHelper
 import com.example.util.ShareHelper
 import com.example.util.UrlResolver
@@ -171,7 +196,13 @@ fun BrowserScreen(
         uiState.isGroupsSheetOpen ||
         uiState.isRecentlyClosedSheetOpen ||
         uiState.isLibrarySheetOpen ||
-        uiState.isPageActionsOpen ||
+        uiState.isMoreMenuOpen ||
+        uiState.isQuickPageMenuOpen ||
+        uiState.isPageMenuSheetOpen ||
+        uiState.isAddBookmarkToOpen ||
+        uiState.isHideModeActive ||
+        uiState.isConnectionSecurityOpen ||
+        uiState.isReportIssueOpen ||
         uiState.isCustomizeStartOpen ||
         uiState.isPrivacyReportOpen ||
         uiState.isSitePermissionsOpen ||
@@ -186,6 +217,12 @@ fun BrowserScreen(
         uiState.pendingSitePermission != null ||
         uiState.linkPreview != null
 
+    val pageTintColor = if (!uiState.isOnStartPage) {
+        uiState.sampledPageColorArgb?.let { Color(it) }
+    } else {
+        null
+    }
+
     // Handle system Back cleanly in priority order
     val hasBackAction = anyOverlayOpen || uiState.canGoBack
 
@@ -196,6 +233,10 @@ fun BrowserScreen(
                 rememberForSite = false,
             )
             uiState.linkPreview != null -> viewModel.dismissLinkPreview()
+            uiState.isConnectionSecurityOpen -> viewModel.closeConnectionSecurity()
+            uiState.isReportIssueOpen -> viewModel.closeReportIssue()
+            uiState.isAddBookmarkToOpen -> viewModel.closeAddBookmarkToDialog()
+            uiState.isHideModeActive -> viewModel.stopHideMode()
             uiState.isClearDataOpen -> viewModel.closeClearDataSheet()
             uiState.isSitePermissionsOpen -> viewModel.closeSitePermissions()
             uiState.isPrivacyReportOpen -> viewModel.closePrivacyReport()
@@ -206,7 +247,9 @@ fun BrowserScreen(
             uiState.isSettingsSheetOpen -> viewModel.closeSettingsSheet()
             uiState.isFindInPageOpen -> viewModel.closeFindInPage()
             uiState.isReaderOpen -> viewModel.closeReaderMode()
-            uiState.isPageActionsOpen -> viewModel.closePageActions()
+            uiState.isPageMenuSheetOpen -> viewModel.closePageMenuSheet()
+            uiState.isQuickPageMenuOpen -> viewModel.closeQuickPageMenu()
+            uiState.isMoreMenuOpen -> viewModel.closeMoreMenu()
             uiState.isCustomizeStartOpen -> viewModel.closeCustomizeStart()
             uiState.isLibrarySheetOpen -> viewModel.closeLibrarySheet()
             uiState.isGroupsSheetOpen -> viewModel.closeGroupsSheet()
@@ -320,6 +363,68 @@ fun BrowserScreen(
             )
         }
 
+        // Honest Google Sign-In Custom Tab banner (no UA spoofing)
+        AnimatedVisibility(
+            visible = uiState.showGoogleSignInBanner && !uiState.isTabGridOpen && !isPrivateLocked,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(22.dp),
+                strong = true,
+                elevation = 14.dp,
+                borderHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .testTag("google_signin_banner"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.OpenInBrowser,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.google_signin_banner),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = { viewModel.openCurrentInCustomTab(context) },
+                        modifier = Modifier.testTag("google_signin_open_custom_tab"),
+                    ) {
+                        Text(stringResource(R.string.google_signin_open_custom_tab))
+                    }
+                    IconButton(
+                        onClick = viewModel::dismissGoogleSignInBanner,
+                        modifier = Modifier.testTag("google_signin_dismiss"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
         // Soft scrim when editing address bar so tapping outside cancels cleanly
         AnimatedVisibility(
             visible = uiState.isAddressEditing && !uiState.isTabGridOpen && !isPrivateLocked,
@@ -339,32 +444,34 @@ fun BrowserScreen(
             )
         }
 
-        // Floating Safari-style liquid glass bottom bar
-        if (!uiState.isTabGridOpen && !uiState.isRestoring && !isPrivateLocked) {
+        // Single floating iOS-26-Safari-style Liquid Glass bottom bar
+        if (!uiState.isTabGridOpen && !uiState.isRestoring && !isPrivateLocked && !uiState.isHideModeActive) {
             FloatingBottomBar(
                 uiState = uiState,
                 onAddressBarTap = viewModel::startAddressEditing,
                 onAddressInputChange = viewModel::updateAddressInput,
                 onSubmitAddress = viewModel::submitAddress,
                 onCancelEditing = viewModel::cancelAddressEditing,
-                onExpandCompactBar = viewModel::expandCompactBar,
+                onExpandCompactBar = viewModel::showToolbarManually,
                 onBack = viewModel::goBack,
                 onForward = viewModel::goForward,
                 onReloadOrStop = viewModel::reloadOrStop,
-                onShare = {
-                    val tab = uiState.activeTab ?: return@FloatingBottomBar
-                    if (!tab.isBlank && !UrlResolver.isOfflineFile(tab.url)) {
-                        ShareHelper.sharePage(context, tab.url, tab.title)
-                    }
-                },
-                onNewTab = { viewModel.createNewTab(openAddressEditor = true) },
-                onOpenTabs = viewModel::openTabGrid,
+                onOpenQuickPageMenu = viewModel::openQuickPageMenu,
+                onOpenMoreMenu = viewModel::openMoreMenu,
                 onSwitchTab = viewModel::switchAdjacentTab,
-                onOpenLibrary = { viewModel.openLibrarySheet() },
-                onOpenPageActions = viewModel::openPageActions,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+
+        // Floating control bar while user is tapping distracting elements to hide
+        HideModeFloatingBar(
+            visible = uiState.isHideModeActive && !uiState.isTabGridOpen && !isPrivateLocked,
+            hiddenCount = uiState.hiddenSelectorsForCurrentHost.size,
+            onUndo = viewModel::undoLastHiddenElement,
+            onReset = viewModel::resetHiddenElementsForCurrentHost,
+            onDone = viewModel::stopHideMode,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
 
         // Tab overview grid overlay (scoped to active Tab Group with Pinned strip)
         TabGridOverlay(
@@ -408,6 +515,7 @@ fun BrowserScreen(
                 onRenameGroup = viewModel::renameTabGroup,
                 onDeleteGroup = viewModel::deleteTabGroup,
                 onDismiss = viewModel::closeGroupsSheet,
+                isMultiProfileSupported = uiState.isMultiProfileSupported,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -453,54 +561,140 @@ fun BrowserScreen(
             )
         }
 
-        // Page Actions sheet (bookmark, favorite, reading list, save offline, share, library)
-        AnimatedVisibility(
-            visible = uiState.isPageActionsOpen && activeTab != null && !activeTab.isBlank,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            if (activeTab != null && !activeTab.isBlank) {
-                PageActionsSheet(
-                    url = activeTab.url,
-                    title = activeTab.title,
-                    isBookmarked = uiState.isCurrentPageBookmarked,
-                    isFavorite = uiState.isCurrentPageFavorite,
-                    isInReadingList = uiState.isCurrentPageInReadingList,
-                    isSavedOffline = uiState.isCurrentPageSavedOffline,
-                    isPrivateMode = uiState.isPrivateMode,
-                    isDesktopSite = uiState.isDesktopSiteActive,
-                    textZoomPercent = uiState.activeTextZoomPercent,
-                    onToggleBookmark = viewModel::toggleCurrentBookmark,
-                    onToggleFavorite = viewModel::toggleCurrentFavorite,
-                    onToggleReadingList = viewModel::toggleCurrentReadingList,
-                    onSaveOffline = viewModel::saveCurrentPageOffline,
-                    onShare = {
-                        if (!UrlResolver.isOfflineFile(activeTab.url)) {
-                            ShareHelper.sharePage(context, activeTab.url, activeTab.title)
-                        }
-                    },
-                    onOpenLibrary = { viewModel.openLibrarySheet() },
-                    onOpenPrivacyReport = viewModel::openPrivacyReport,
-                    onOpenSitePermissions = viewModel::openSitePermissions,
-                    onOpenClearData = viewModel::openClearDataSheet,
-                    onTogglePrivateMode = { viewModel.setPrivateMode(!uiState.isPrivateMode) },
-                    onOpenReader = viewModel::openReaderMode,
-                    onListenToPage = viewModel::listenToCurrentPage,
-                    onOpenTranslate = viewModel::openTranslateSheet,
-                    onOpenFindInPage = viewModel::openFindInPage,
-                    onAdjustTextZoom = viewModel::adjustTextZoom,
-                    onResetTextZoom = viewModel::resetTextZoom,
-                    onToggleDesktopSite = viewModel::toggleDesktopSiteForActiveTab,
-                    onAddToHomeScreen = viewModel::pinCurrentPageToHomeScreen,
-                    onOpenDownloads = viewModel::openDownloadsSheet,
-                    onOpenAutofill = viewModel::openAutofillSheet,
-                    onOpenSettings = viewModel::openSettingsSheet,
-                    onDismiss = viewModel::closePageActions,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+        // Right "•••" popup morphing out of the bottom-right button
+        MoreMenuPopup(
+            visible = uiState.isMoreMenuOpen,
+            isOnStartPage = uiState.isOnStartPage,
+            isBookmarked = uiState.isCurrentPageBookmarked,
+            pageTintColor = pageTintColor,
+            onShare = {
+                val tab = uiState.activeTab ?: return@MoreMenuPopup
+                if (!tab.isBlank && !UrlResolver.isOfflineFile(tab.url)) {
+                    ShareHelper.sharePage(context, tab.url, tab.title)
+                }
+            },
+            onToggleBookmark = viewModel::toggleCurrentBookmark,
+            onAddBookmarkTo = viewModel::openAddBookmarkToDialog,
+            onNewTab = { viewModel.createNewTab(openAddressEditor = true) },
+            onNewPrivateTab = {
+                viewModel.setPrivateMode(true)
+                viewModel.createNewTab(openAddressEditor = true)
+            },
+            onOpenBookmarks = { viewModel.openLibrarySheet(LibraryTab.BOOKMARKS) },
+            onOpenAllTabs = viewModel::openTabGrid,
+            onDismiss = viewModel::closeMoreMenu,
+        )
+
+        // Compact quick page-menu panel morphing above the address capsule
+        QuickPageMenuPanel(
+            visible = uiState.isQuickPageMenuOpen && !uiState.isOnStartPage,
+            hiddenCount = uiState.hiddenSelectorsForCurrentHost.size,
+            pageTintColor = pageTintColor,
+            onHideDistracting = viewModel::startHideMode,
+            onResetHidden = viewModel::resetHiddenElementsForCurrentHost,
+            onTranslateEnglish = {
+                viewModel.closeQuickPageMenu()
+                viewModel.translateWithMlKit("en")
+            },
+            onTranslateBangla = {
+                viewModel.closeQuickPageMenu()
+                viewModel.translateWithMlKit("bn")
+            },
+            onFindOnPage = viewModel::openFindInPage,
+            onDecreaseText = { viewModel.adjustTextZoom(-15) },
+            onIncreaseText = { viewModel.adjustTextZoom(15) },
+            onOpenFullPageMenu = viewModel::openPageMenuSheet,
+            onDismiss = viewModel::closeQuickPageMenu,
+        )
+
+        // Full "Page Menu" sheet with Page Actions, Tab Actions, and Website Settings
+        val currentSiteRule = uiState.sitePermissions.firstOrNull {
+            it.host.equals(uiState.currentHost, ignoreCase = true)
         }
+        FullPageMenuSheet(
+            visible = uiState.isPageMenuSheetOpen && activeTab != null && !activeTab.isBlank,
+            domain = uiState.currentHost,
+            trackersBlockedOnPage = uiState.currentPageTrackersBlocked,
+            isDesktopSite = uiState.isDesktopSiteActive,
+            autoReaderEnabled = currentSiteRule?.autoReader ?: false,
+            isFavorite = uiState.isCurrentPageFavorite,
+            isBookmarked = uiState.isCurrentPageBookmarked,
+            isInReadingList = uiState.isCurrentPageInReadingList,
+            isPinned = activeTab?.isPinned ?: false,
+            cameraState = currentSiteRule?.camera ?: SitePermissionEntity.PERMISSION_ASK,
+            microphoneState = currentSiteRule?.microphone ?: SitePermissionEntity.PERMISSION_ASK,
+            locationState = currentSiteRule?.location ?: SitePermissionEntity.PERMISSION_ASK,
+            onOpenPrivacyReport = viewModel::openPrivacyReport,
+            onHideToolbar = viewModel::hideToolbarManually,
+            onToggleDesktopSite = { enabled ->
+                if (uiState.currentHost.isNotBlank()) {
+                    viewModel.toggleDesktopSiteForHost(uiState.currentHost, enabled)
+                } else {
+                    viewModel.toggleDesktopSiteForActiveTab()
+                }
+            },
+            onToggleAutoReader = { enabled ->
+                viewModel.toggleAutoReaderForHost(uiState.currentHost, enabled)
+            },
+            onPrint = { viewModel.printCurrentPage(context) },
+            onReportIssue = viewModel::openReportIssue,
+            onOpenSecurityDetails = viewModel::openConnectionSecurity,
+            onToggleFavorite = viewModel::toggleCurrentFavorite,
+            onToggleBookmark = viewModel::toggleCurrentBookmark,
+            onToggleReadingList = viewModel::toggleCurrentReadingList,
+            onMoveToTabGroup = viewModel::openGroupsSheet,
+            onTogglePinTab = {
+                activeTab?.id?.let(viewModel::togglePinTab)
+            },
+            onUpdatePermission = { kind, state ->
+                val host = uiState.currentHost
+                if (host.isNotBlank()) {
+                    when (kind) {
+                        SitePermissionKind.CAMERA -> viewModel.setSitePermissionRule(host = host, camera = state)
+                        SitePermissionKind.MICROPHONE -> viewModel.setSitePermissionRule(host = host, microphone = state)
+                        SitePermissionKind.LOCATION -> viewModel.setSitePermissionRule(host = host, location = state)
+                    }
+                }
+            },
+            onDismiss = viewModel::closePageMenuSheet,
+        )
+
+        AddBookmarkToDialog(
+            visible = uiState.isAddBookmarkToOpen,
+            onSelectFolder = viewModel::saveBookmarkToFolder,
+            onDismiss = viewModel::closeAddBookmarkToDialog,
+        )
+
+        ConnectionSecurityDialog(
+            visible = uiState.isConnectionSecurityOpen,
+            info = uiState.connectionSecurityInfo,
+            onDismiss = viewModel::closeConnectionSecurity,
+        )
+
+        ReportIssueDialog(
+            visible = uiState.isReportIssueOpen,
+            host = uiState.currentHost,
+            onCopy = { note ->
+                val report = viewModel.buildWebsiteIssueReport(note)
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText("Noir Browser Issue Report", report))
+                viewModel.closeReportIssue()
+            },
+            onShare = { note ->
+                val report = viewModel.buildWebsiteIssueReport(note)
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Noir Browser Issue Report")
+                    putExtra(Intent.EXTRA_TEXT, report)
+                }
+                val chooser = Intent.createChooser(sendIntent, null).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching { context.startActivity(chooser) }
+                viewModel.closeReportIssue()
+            },
+            onDismiss = viewModel::closeReportIssue,
+        )
 
         // Privacy Report sheet (real tracker stats + live protection toggles)
         AnimatedVisibility(
@@ -730,6 +924,8 @@ fun BrowserScreen(
             TranslateSheet(
                 onSelectLanguage = viewModel::translateCurrentPage,
                 onDismiss = viewModel::closeTranslateSheet,
+                onTranslateOnDevice = viewModel::translateWithMlKit,
+                isTranslating = uiState.isTranslatingOnDevice,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -747,6 +943,9 @@ fun BrowserScreen(
                 onDelete = viewModel::deleteDownloadRecord,
                 onClearAll = viewModel::clearDownloadRecords,
                 onDismiss = viewModel::closeDownloadsSheet,
+                progressBytes = uiState.downloadProgressBytes,
+                onPause = viewModel::pauseDownload,
+                onResume = viewModel::resumeDownload,
                 modifier = Modifier.fillMaxSize(),
             )
         }

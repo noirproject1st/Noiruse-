@@ -143,4 +143,202 @@ object PageToolsScripts {
             })();
         """.trimIndent()
     }
+
+    @Volatile
+    private var cachedReadabilityJs: String? = null
+
+    fun loadReadabilityJs(context: android.content.Context): String {
+        cachedReadabilityJs?.let { return it }
+        val loaded = runCatching {
+            context.assets.open("readability.js").bufferedReader().use { it.readText() }
+        }.getOrNull()
+        val result = if (!loaded.isNullOrBlank()) loaded else EXTRACT_READER_JS
+        cachedReadabilityJs = result
+        return result
+    }
+
+    /**
+     * Samples the webpage's <meta name="theme-color"> or effective background color so the
+     * floating Liquid Glass bottom bar and system status bar match the website naturally.
+     */
+    val SAMPLE_PAGE_COLOR_JS: String = """
+        (function() {
+          try {
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta && meta.content && meta.content.trim()) {
+              return meta.content.trim();
+            }
+            function effectiveBg(el) {
+              if (!el) return '';
+              var c = getComputedStyle(el).backgroundColor || '';
+              if (!c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)') return '';
+              return c;
+            }
+            return effectiveBg(document.body) || effectiveBg(document.documentElement) || '';
+          } catch (e) {
+            return '';
+          }
+        })();
+    """.trimIndent()
+
+    fun parseSampledColorArgb(rawEvaluateResult: String?): Int? {
+        if (rawEvaluateResult.isNullOrBlank() || rawEvaluateResult == "null") return null
+        val unwrapped = runCatching {
+            if (rawEvaluateResult.startsWith("\"") && rawEvaluateResult.endsWith("\"")) {
+                JSONArray("[$rawEvaluateResult]").getString(0)
+            } else {
+                rawEvaluateResult
+            }
+        }.getOrNull()?.trim().orEmpty()
+        if (unwrapped.isBlank()) return null
+
+        // Hex formats: #rgb, #rrggbb
+        if (unwrapped.startsWith("#")) {
+            val hex = unwrapped.removePrefix("#")
+            return when (hex.length) {
+                3 -> {
+                    val expanded = "${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}"
+                    expanded.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
+                }
+                6 -> hex.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
+                else -> null
+            }
+        }
+        // rgb(r, g, b) or rgba(r, g, b, a)
+        val match = Regex("""rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)""")
+            .find(unwrapped) ?: return null
+        val r = match.groupValues[1].toIntOrNull()?.coerceIn(0, 255) ?: return null
+        val g = match.groupValues[2].toIntOrNull()?.coerceIn(0, 255) ?: return null
+        val b = match.groupValues[3].toIntOrNull()?.coerceIn(0, 255) ?: return null
+        val aStr = match.groupValues.getOrNull(4).orEmpty()
+        val alpha = if (aStr.isNotEmpty()) aStr.toFloatOrNull() ?: 1f else 1f
+        if (alpha < 0.2f) return null
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    /**
+     * Injects a CSS stylesheet hiding all user-selected distracting elements for the current host.
+     */
+    fun buildApplyHiddenSelectorsJs(selectors: List<String>): String {
+        val cleaned = selectors
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it.length <= 240 && !it.contains("}") && !it.contains("{") }
+        val css = if (cleaned.isEmpty()) "" else cleaned.joinToString(", ") + " { display: none !important; }"
+        val quotedCss = JSONObject.quote(css)
+        return """
+            (function() {
+              try {
+                var id = '__noir_hidden_style__';
+                var existing = document.getElementById(id);
+                var css = $quotedCss;
+                if (!css) {
+                  if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+                  return true;
+                }
+                if (!existing) {
+                  existing = document.createElement('style');
+                  existing.id = id;
+                  (document.head || document.documentElement).appendChild(existing);
+                }
+                existing.textContent = css;
+                return true;
+              } catch (e) {
+                return false;
+              }
+            })();
+        """.trimIndent()
+    }
+
+    /**
+     * Enables or disables interactive "Hide Distracting Items" tap-to-hide element picker.
+     * Calls `window.NoirBrowserBridge.onElementHidden(selector)` when the user taps an element.
+     */
+    fun buildHidePickerJs(enabled: Boolean): String {
+        if (!enabled) {
+            return """
+                (function() {
+                  if (window.__noirHidePickerCleanup) {
+                    window.__noirHidePickerCleanup();
+                    window.__noirHidePickerCleanup = null;
+                  }
+                })();
+            """.trimIndent()
+        }
+        return """
+            (function() {
+              if (window.__noirHidePickerCleanup) window.__noirHidePickerCleanup();
+              function buildSelector(el) {
+                if (!el || el === document.body || el === document.documentElement) return '';
+                if (el.id && /^[a-zA-Z][\w\-:.]*$/.test(el.id)) return '#' + el.id;
+                var parts = [];
+                var cur = el;
+                var depth = 0;
+                while (cur && cur !== document.body && cur !== document.documentElement && depth < 5) {
+                  var tag = (cur.tagName || '').toLowerCase();
+                  if (!tag) break;
+                  if (cur.id && /^[a-zA-Z][\w\-:.]*$/.test(cur.id)) {
+                    parts.unshift('#' + cur.id);
+                    break;
+                  }
+                  var cls = (typeof cur.className === 'string') ? cur.className.trim().split(/\s+/).filter(function(c) {
+                    return c && /^[a-zA-Z][\w\-]*$/.test(c) && c.length < 36;
+                  }).slice(0, 2) : [];
+                  var seg = tag + (cls.length ? '.' + cls.join('.') : '');
+                  var parent = cur.parentElement;
+                  if (parent) {
+                    var siblings = Array.prototype.filter.call(parent.children, function(s) { return s.tagName === cur.tagName; });
+                    if (siblings.length > 1) {
+                      seg += ':nth-of-type(' + (siblings.indexOf(cur) + 1) + ')';
+                    }
+                  }
+                  parts.unshift(seg);
+                  cur = parent;
+                  depth++;
+                }
+                return parts.join(' > ');
+              }
+              function onClick(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var target = e.target;
+                if (!target || target === document.body || target === document.documentElement) return;
+                var sel = buildSelector(target);
+                if (!sel) return;
+                target.style.setProperty('display', 'none', 'important');
+                if (window.NoirBrowserBridge && window.NoirBrowserBridge.onElementHidden) {
+                  window.NoirBrowserBridge.onElementHidden(sel);
+                }
+              }
+              document.addEventListener('click', onClick, true);
+              window.__noirHidePickerCleanup = function() {
+                document.removeEventListener('click', onClick, true);
+              };
+            })();
+        """.trimIndent()
+    }
+
+    /**
+     * Adjusts viewport meta tag alongside User-Agent for genuine Desktop Website rendering.
+     */
+    fun buildDesktopViewportJs(desktop: Boolean): String {
+        val content = if (desktop) {
+            "width=1280, initial-scale=0.35, user-scalable=yes"
+        } else {
+            "width=device-width, initial-scale=1.0"
+        }
+        val quoted = JSONObject.quote(content)
+        return """
+            (function() {
+              try {
+                var vp = document.querySelector('meta[name="viewport"]');
+                if (!vp) {
+                  vp = document.createElement('meta');
+                  vp.name = 'viewport';
+                  (document.head || document.documentElement).appendChild(vp);
+                }
+                vp.content = $quoted;
+              } catch (e) {}
+            })();
+        """.trimIndent()
+    }
 }

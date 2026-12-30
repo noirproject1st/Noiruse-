@@ -13,4 +13,5 @@ data class BookmarkEntity(
     val sortOrder: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val profileId: String = BrowserProfileEntity.DEFAULT_PROFILE_ID,
+    val folder: String = "",
 )

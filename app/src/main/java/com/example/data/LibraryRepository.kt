@@ -55,6 +55,7 @@ class LibraryRepository(
         title: String,
         isFavorite: Boolean,
         profileId: String = BrowserProfileEntity.DEFAULT_PROFILE_ID,
+        folder: String = "",
     ): Boolean {
         val cleanUrl = UrlResolver.resolve(url)
         if (!isTrackableWebUrl(cleanUrl)) return false
@@ -68,6 +69,7 @@ class LibraryRepository(
                 sortOrder = existing?.sortOrder ?: 0,
                 createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                 profileId = profileId,
+                folder = folder.trim().ifBlank { existing?.folder.orEmpty() },
             ),
         )
         return true

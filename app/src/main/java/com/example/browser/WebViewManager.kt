@@ -21,6 +21,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SafeBrowsingResponse
@@ -33,9 +34,15 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.example.data.BrowserGeneralSettings
 import com.example.data.BrowserPreferences
 import com.example.data.PrivacySettings
+import com.example.util.ConnectionSecurityHelper
+import com.example.util.ConnectionSecurityInfo
+import com.example.util.WebPrintHelper
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
@@ -90,6 +97,8 @@ interface WebViewCallbacks {
         numberOfMatches: Int,
         isDoneCounting: Boolean,
     ) {}
+    fun onPageColorSampled(tabId: String, colorArgb: Int?) {}
+    fun onElementHidden(tabId: String, url: String, selector: String) {}
 }
 
 /**
@@ -143,6 +152,16 @@ class WebViewManager(
     private var popupAllowedHosts: Set<String> = emptySet()
 
     private var onEvictListener: ((tabId: String, bundle: Bundle) -> Unit)? = null
+    private val tabGroupProfiles = mutableMapOf<String, String>()
+    private val multiProfileSupported: Boolean by lazy {
+        runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }.getOrDefault(false)
+    }
+
+    init {
+        PrivacyBlocker.loadFromAssets(applicationContext)
+    }
+
+    fun isMultiProfileSupported(): Boolean = multiProfileSupported
 
     private class ManagedWebView(
         val tabId: String,
@@ -222,6 +241,9 @@ class WebViewManager(
             applyUserAgent(tabId, view, enabled)
             view.settings.useWideViewPort = true
             view.settings.loadWithOverviewMode = true
+            runCatching {
+                view.evaluateJavascript(PageToolsScripts.buildDesktopViewportJs(enabled), null)
+            }
             view.reload()
         }
     }
@@ -268,14 +290,52 @@ class WebViewManager(
                 onResult(null)
                 return@runOnMain
             }
+            val script = PageToolsScripts.loadReadabilityJs(applicationContext)
             runCatching {
-                view.evaluateJavascript(PageToolsScripts.EXTRACT_READER_JS) { raw ->
+                view.evaluateJavascript(script) { raw ->
                     onResult(PageToolsScripts.parseReaderResult(raw))
                 }
             }.onFailure {
                 onResult(null)
             }
         }
+    }
+
+    fun samplePageColor(tabId: String) {
+        runOnMain {
+            val view = getExisting(tabId) ?: return@runOnMain
+            runCatching {
+                view.evaluateJavascript(PageToolsScripts.SAMPLE_PAGE_COLOR_JS) { raw ->
+                    callbacks.onPageColorSampled(tabId, PageToolsScripts.parseSampledColorArgb(raw))
+                }
+            }
+        }
+    }
+
+    fun applyHiddenSelectors(tabId: String, selectors: List<String>) {
+        runOnMain {
+            val view = getExisting(tabId) ?: return@runOnMain
+            runCatching {
+                view.evaluateJavascript(PageToolsScripts.buildApplyHiddenSelectorsJs(selectors), null)
+            }
+        }
+    }
+
+    fun setHidePickerEnabled(tabId: String, enabled: Boolean) {
+        runOnMain {
+            val view = getExisting(tabId) ?: return@runOnMain
+            runCatching {
+                view.evaluateJavascript(PageToolsScripts.buildHidePickerJs(enabled), null)
+            }
+        }
+    }
+
+    fun inspectConnectionSecurity(tabId: String, url: String): ConnectionSecurityInfo =
+        ConnectionSecurityHelper.inspect(pool[tabId]?.takeIf { !it.isDestroyed }?.view, url)
+
+    fun printTab(context: Context, tabId: String, title: String): Boolean {
+        val view = pool[tabId]?.takeIf { !it.isDestroyed }?.view ?: return false
+        return WebPrintHelper.printWebView(context, view, title)
     }
 
     fun fillCredentials(tabId: String, username: String, password: String, onResult: (Boolean) -> Unit) {
@@ -324,6 +384,7 @@ class WebViewManager(
         initialUrl: String? = null,
         initialScrollY: Int = 0,
         isPrivate: Boolean = false,
+        groupId: String? = null,
     ): WebView {
         assertMainThread("getOrCreate")
 
@@ -338,8 +399,11 @@ class WebViewManager(
         } else {
             privateTabIds.remove(tabId)
         }
+        if (!groupId.isNullOrBlank()) {
+            tabGroupProfiles[tabId] = groupId
+        }
 
-        val webView = createConfiguredWebView(tabId, isPrivate)
+        val webView = createConfiguredWebView(tabId, isPrivate, groupId)
         val entry = ManagedWebView(tabId = tabId, view = webView, isPrivate = isPrivate)
         pool[tabId] = entry
 
@@ -731,9 +795,34 @@ class WebViewManager(
 
     // --- Internals ---
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun createConfiguredWebView(tabId: String, isPrivate: Boolean): WebView {
+    @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+    private fun createConfiguredWebView(tabId: String, isPrivate: Boolean, groupId: String? = null): WebView {
         val webView = WebView(contextWrapper)
+        if (multiProfileSupported && !groupId.isNullOrBlank() && !isPrivate) {
+            val safeProfileName = "grp_${groupId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(36)}"
+            runCatching {
+                ProfileStore.getInstance().getOrCreateProfile(safeProfileName)
+                WebViewCompat.setProfile(webView, safeProfileName)
+            }.onFailure { err ->
+                Log.w(TAG, "Multi-profile assignment failed for $safeProfileName", err)
+            }
+        }
+        webView.addJavascriptInterface(
+            object {
+                @JavascriptInterface
+                fun onElementHidden(selector: String?) {
+                    val clean = selector?.trim().orEmpty()
+                    if (clean.isEmpty()) return
+                    val currentUrl = currentTabUrls[tabId].orEmpty()
+                    mainHandler.post {
+                        if (isLive(tabId, webView)) {
+                            callbacks.onElementHidden(tabId, currentUrl, clean)
+                        }
+                    }
+                }
+            },
+            "NoirBrowserBridge",
+        )
         webView.layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -963,6 +1052,12 @@ class WebViewManager(
                 }
             }
 
+            if (isDesktopMode(tabId)) {
+                runCatching {
+                    view.evaluateJavascript(PageToolsScripts.buildDesktopViewportJs(true), null)
+                }
+            }
+            samplePageColor(tabId)
             callbacks.onPageFinished(
                 tabId = tabId,
                 url = safeUrl,

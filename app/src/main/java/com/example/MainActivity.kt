@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
             appearancePreferences = appearancePreferences,
             phase5Repository = phase5Repository,
             browserPreferences = browserPreferences,
+            hiddenElementDao = db.hiddenElementDao(),
         )
     }
 
@@ -93,11 +94,20 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
 
-            LaunchedEffect(isDark) {
-                val barStyle = if (isDark) {
-                    SystemBarStyle.dark(Color.TRANSPARENT)
+            val sampledArgb = uiState.sampledPageColorArgb
+            val pageIsDark = sampledArgb?.let { androidx.core.graphics.ColorUtils.calculateLuminance(it) < 0.45 }
+            val effectiveDark = if (uiState.isOnStartPage || uiState.isTabGridOpen || pageIsDark == null) isDark else pageIsDark
+
+            LaunchedEffect(effectiveDark, sampledArgb, uiState.isOnStartPage) {
+                val topScrim = if (!uiState.isOnStartPage && !uiState.isTabGridOpen && sampledArgb != null) {
+                    sampledArgb
                 } else {
-                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    Color.TRANSPARENT
+                }
+                val barStyle = if (effectiveDark) {
+                    SystemBarStyle.dark(topScrim)
+                } else {
+                    SystemBarStyle.light(topScrim, Color.TRANSPARENT)
                 }
                 enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
             }

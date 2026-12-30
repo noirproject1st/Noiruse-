@@ -39,6 +39,8 @@ data class SitePermissionEntity(
     val location: Int = PERMISSION_ASK,
     val popupsAllowed: Boolean = false,
     val contentBlockerAllowed: Boolean = false,
+    val desktopSite: Boolean = false,
+    val autoReader: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis(),
 ) {
     val hasCustomRule: Boolean
@@ -46,7 +48,9 @@ data class SitePermissionEntity(
             microphone != PERMISSION_ASK ||
             location != PERMISSION_ASK ||
             popupsAllowed ||
-            contentBlockerAllowed
+            contentBlockerAllowed ||
+            desktopSite ||
+            autoReader
 
     companion object {
         const val PERMISSION_ASK = 0

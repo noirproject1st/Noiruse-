@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Noiruse"
+rootProject.name = "Noir Browser"
 
 include(":app")

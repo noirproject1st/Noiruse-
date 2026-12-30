@@ -1,6 +1,6 @@
 {
-  "name": "Noiruse",
-  "description": "Lightweight liquid-glass mobile web browser with floating bottom navigation, tab grid, and session restore.",
+  "name": "Noir Browser",
+  "description": "Native Android WebView browser with iOS-inspired floating Liquid Glass bar, Page Menu, tab groups, privacy blocker, and on-device tools.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

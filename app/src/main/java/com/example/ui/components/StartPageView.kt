@@ -1,8 +1,14 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -183,17 +189,21 @@ fun StartPageView(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            // Top bar: Customize pill + Theme mode pill
+            // Top bar: sleek iOS-26-inspired Customize pill + evenly spaced glass circles
             item(key = "top_controls") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     LiquidGlassSurface(
                         shape = RoundedCornerShape(50),
                         elevation = 8.dp,
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .height(48.dp)
                             .clip(RoundedCornerShape(50))
                             .clickable(
                                 role = Role.Button,
@@ -205,11 +215,9 @@ fun StartPageView(
                             .testTag("start_customize_button"),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .padding(horizontal = 14.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
@@ -219,8 +227,11 @@ fun StartPageView(
                             )
                             Text(
                                 text = stringResource(R.string.start_customize),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -232,6 +243,7 @@ fun StartPageView(
                         LiquidGlassSurface(
                             shape = CircleShape,
                             elevation = 8.dp,
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
@@ -244,19 +256,18 @@ fun StartPageView(
                                 )
                                 .testTag("start_privacy_button"),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Shield,
-                                    contentDescription = stringResource(R.string.privacy_report_title),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = stringResource(R.string.privacy_report_title),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(21.dp),
+                            )
                         }
 
                         LiquidGlassSurface(
                             shape = CircleShape,
                             elevation = 8.dp,
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
@@ -269,42 +280,15 @@ fun StartPageView(
                                 )
                                 .testTag("start_settings_button"),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = stringResource(R.string.settings_title),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = stringResource(R.string.settings_title),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(21.dp),
+                            )
                         }
 
-                        LiquidGlassSurface(
-                            shape = CircleShape,
-                            elevation = 8.dp,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(
-                                    role = Role.Button,
-                                    onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onOpenSettings()
-                                    },
-                                )
-                                .testTag("start_settings_button"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = stringResource(R.string.settings_title),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-
-                        ThemeModePill(
+                        ThemeModeCycleButton(
                             currentMode = themeMode,
                             onSelect = { mode ->
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -805,88 +789,74 @@ private fun monogramColor(seed: String): Color {
 }
 
 @Composable
-private fun ThemeModePill(
+private fun ThemeModeCycleButton(
     currentMode: ThemeMode,
     onSelect: (ThemeMode) -> Unit,
 ) {
-    val toggleDesc = stringResource(R.string.theme_toggle_desc)
-    LiquidGlassSurface(
-        modifier = Modifier
-            .semantics { contentDescription = toggleDesc }
-            .testTag("theme_mode_selector"),
-        shape = RoundedCornerShape(50),
-        elevation = 8.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemeOptionButton(
-                icon = Icons.Outlined.BrightnessAuto,
-                label = stringResource(R.string.theme_system),
-                selected = currentMode == ThemeMode.AUTO,
-                tag = "theme_auto_button",
-                onClick = { onSelect(ThemeMode.AUTO) },
-            )
-            ThemeOptionButton(
-                icon = Icons.Outlined.LightMode,
-                label = stringResource(R.string.theme_light),
-                selected = currentMode == ThemeMode.LIGHT,
-                tag = "theme_light_button",
-                onClick = { onSelect(ThemeMode.LIGHT) },
-            )
-            ThemeOptionButton(
-                icon = Icons.Outlined.DarkMode,
-                label = stringResource(R.string.theme_dark),
-                selected = currentMode == ThemeMode.DARK,
-                tag = "theme_dark_button",
-                onClick = { onSelect(ThemeMode.DARK) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ThemeOptionButton(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    tag: String,
-    onClick: () -> Unit,
-) {
     val glass = NoiruseThemeTokens.glass
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) glass.accentSoft else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "themeBg",
-    )
+    val nextMode = when (currentMode) {
+        ThemeMode.AUTO -> ThemeMode.LIGHT
+        ThemeMode.LIGHT -> ThemeMode.DARK
+        ThemeMode.DARK -> ThemeMode.AUTO
+    }
+    val modeLabel = when (currentMode) {
+        ThemeMode.AUTO -> stringResource(R.string.theme_system)
+        ThemeMode.LIGHT -> stringResource(R.string.theme_light)
+        ThemeMode.DARK -> stringResource(R.string.theme_dark)
+    }
+    val toggleDesc = "${stringResource(R.string.theme_toggle_desc)}: $modeLabel"
     val tint by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (currentMode == ThemeMode.AUTO) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "themeTint",
+        label = "themeIconTint",
     )
 
-    Box(
+    LiquidGlassSurface(
+        shape = CircleShape,
+        elevation = 8.dp,
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .testTag(tag),
-        contentAlignment = Alignment.Center,
+            .clickable(role = Role.Button, onClick = { onSelect(nextMode) })
+            .semantics { contentDescription = toggleDesc }
+            .testTag("theme_mode_selector"),
     ) {
         Box(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(bgColor),
+                .background(
+                    if (currentMode == ThemeMode.AUTO) glass.accentSoft else Color.Transparent,
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(18.dp),
-            )
+            AnimatedContent(
+                targetState = currentMode,
+                transitionSpec = {
+                    (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+                        scaleIn(initialScale = 0.72f)) togetherWith
+                        (fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                            scaleOut(targetScale = 0.72f))
+                },
+                label = "themeCycleIcon",
+            ) { mode ->
+                val icon: ImageVector = when (mode) {
+                    ThemeMode.AUTO -> Icons.Outlined.BrightnessAuto
+                    ThemeMode.LIGHT -> Icons.Outlined.LightMode
+                    ThemeMode.DARK -> Icons.Outlined.DarkMode
+                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }

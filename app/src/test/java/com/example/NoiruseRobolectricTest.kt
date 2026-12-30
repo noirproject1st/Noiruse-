@@ -31,9 +31,11 @@ import com.example.data.TabEntity
 import com.example.data.TabGroupEntity
 import com.example.data.ThemeMode
 import com.example.ui.components.FloatingBottomBar
+import com.example.ui.components.FullPageMenuSheet
 import com.example.ui.components.LibrarySheet
 import com.example.ui.components.LinkPreviewSheet
-import com.example.ui.components.PageActionsSheet
+import com.example.ui.components.MoreMenuPopup
+import com.example.ui.components.QuickPageMenuPanel
 import com.example.ui.components.RecentlyClosedSheet
 import com.example.ui.components.StartPageCustomizeSheet
 import com.example.ui.components.StartPageView
@@ -61,9 +63,9 @@ class NoiruseRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `app name matches Noiruse`() {
+    fun `app name matches Noir Browser`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("Noiruse", context.getString(R.string.app_name))
+        assertEquals("Noir Browser", context.getString(R.string.app_name))
     }
 
     @Test
@@ -237,9 +239,10 @@ class NoiruseRobolectricTest {
     }
 
     @Test
-    fun `start page and floating bar triggers edit mode and tabs button`() {
+    fun `start page and single-row floating bar triggers edit mode page menu and more menu`() {
         var addressTapped = false
-        var tabsTapped = false
+        var pageMenuTapped = false
+        var moreMenuTapped = false
 
         composeRule.setContent {
             NoiruseTheme(themeMode = ThemeMode.DARK) {
@@ -250,9 +253,10 @@ class NoiruseRobolectricTest {
                 )
                 FloatingBottomBar(
                     uiState = BrowserUiState(
-                        tabs = listOf(TabEntity(id = "a", isActive = true)),
+                        tabs = listOf(TabEntity(id = "a", url = "https://example.com", isActive = true)),
                         activeTabId = "a",
                         isRestoring = false,
+                        canGoForward = true,
                     ),
                     onAddressBarTap = { addressTapped = true },
                     onAddressInputChange = {},
@@ -262,18 +266,20 @@ class NoiruseRobolectricTest {
                     onBack = {},
                     onForward = {},
                     onReloadOrStop = {},
-                    onShare = {},
-                    onNewTab = {},
-                    onOpenTabs = { tabsTapped = true },
+                    onOpenQuickPageMenu = { pageMenuTapped = true },
+                    onOpenMoreMenu = { moreMenuTapped = true },
                     onSwitchTab = { false },
                 )
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("forward_button").assertIsDisplayed()
         composeRule.onNodeWithTag("address_bar").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("tabs_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("page_menu_icon_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("more_menu_button").assertIsDisplayed().performClick()
         assertTrue(addressTapped)
-        assertTrue(tabsTapped)
+        assertTrue(pageMenuTapped)
+        assertTrue(moreMenuTapped)
     }
 
     @Test
@@ -653,39 +659,118 @@ class NoiruseRobolectricTest {
     }
 
     @Test
-    fun `page actions sheet triggers bookmark favorite reading list and offline save`() {
-        var bookmarked = false
-        var favorited = false
-        var readingAdded = false
-        var offlineSaved = false
+    fun `more menu popup triggers share bookmarks and all tabs`() {
+        var shareClicked = false
+        var bookmarksClicked = false
+        var allTabsClicked = false
 
         composeRule.setContent {
             NoiruseTheme(themeMode = ThemeMode.DARK) {
-                PageActionsSheet(
-                    url = "https://example.com/article",
-                    title = "Example Article",
+                MoreMenuPopup(
+                    visible = true,
+                    isOnStartPage = false,
                     isBookmarked = false,
-                    isFavorite = false,
-                    isInReadingList = false,
-                    isSavedOffline = false,
-                    onToggleBookmark = { bookmarked = true },
-                    onToggleFavorite = { favorited = true },
-                    onToggleReadingList = { readingAdded = true },
-                    onSaveOffline = { offlineSaved = true },
-                    onShare = {},
-                    onOpenLibrary = {},
+                    pageTintColor = null,
+                    onShare = { shareClicked = true },
+                    onToggleBookmark = {},
+                    onAddBookmarkTo = {},
+                    onNewTab = {},
+                    onNewPrivateTab = {},
+                    onOpenBookmarks = { bookmarksClicked = true },
+                    onOpenAllTabs = { allTabsClicked = true },
                     onDismiss = {},
                 )
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("page_action_bookmark").performScrollTo().performClick()
-        composeRule.onNodeWithTag("page_action_favorite").performScrollTo().performClick()
-        composeRule.onNodeWithTag("page_action_reading_list").performScrollTo().performClick()
-        composeRule.onNodeWithTag("page_action_save_offline").performScrollTo().performClick()
-        assertTrue(bookmarked)
-        assertTrue(favorited)
-        assertTrue(readingAdded)
-        assertTrue(offlineSaved)
+        composeRule.onNodeWithTag("more_menu_share").performClick()
+        composeRule.onNodeWithTag("more_menu_bookmarks_tile").performClick()
+        composeRule.onNodeWithTag("more_menu_all_tabs_tile").performClick()
+        assertTrue(shareClicked)
+        assertTrue(bookmarksClicked)
+        assertTrue(allTabsClicked)
+    }
+
+    @Test
+    fun `full page menu sheet triggers page actions and website setting switches`() {
+        var hideToolbarClicked = false
+        var securityClicked = false
+        var desktopToggled = false
+        var autoReaderToggled = false
+
+        composeRule.setContent {
+            NoiruseTheme(themeMode = ThemeMode.DARK) {
+                FullPageMenuSheet(
+                    visible = true,
+                    domain = "example.com",
+                    trackersBlockedOnPage = 0,
+                    isDesktopSite = false,
+                    autoReaderEnabled = false,
+                    isFavorite = false,
+                    isBookmarked = false,
+                    isInReadingList = false,
+                    isPinned = false,
+                    cameraState = 0,
+                    microphoneState = 0,
+                    locationState = 0,
+                    onOpenPrivacyReport = {},
+                    onHideToolbar = { hideToolbarClicked = true },
+                    onToggleDesktopSite = { desktopToggled = it },
+                    onToggleAutoReader = { autoReaderToggled = it },
+                    onPrint = {},
+                    onReportIssue = {},
+                    onOpenSecurityDetails = { securityClicked = true },
+                    onToggleFavorite = {},
+                    onToggleBookmark = {},
+                    onToggleReadingList = {},
+                    onMoveToTabGroup = {},
+                    onTogglePinTab = {},
+                    onUpdatePermission = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("page_menu_hide_toolbar").performScrollTo().performClick()
+        composeRule.onNodeWithTag("page_menu_security_details").performScrollTo().performClick()
+        composeRule.onNodeWithTag("site_setting_desktop_switch").performScrollTo().performClick()
+        composeRule.onNodeWithTag("site_setting_auto_reader_switch").performScrollTo().performClick()
+        assertTrue(hideToolbarClicked)
+        assertTrue(securityClicked)
+        assertTrue(desktopToggled)
+        assertTrue(autoReaderToggled)
+    }
+
+    @Test
+    fun `quick page menu panel exposes hide distracting translate text size and more`() {
+        var hideClicked = false
+        var findClicked = false
+        var moreClicked = false
+
+        composeRule.setContent {
+            NoiruseTheme(themeMode = ThemeMode.LIGHT) {
+                QuickPageMenuPanel(
+                    visible = true,
+                    hiddenCount = 0,
+                    pageTintColor = null,
+                    onHideDistracting = { hideClicked = true },
+                    onResetHidden = {},
+                    onTranslateEnglish = {},
+                    onTranslateBangla = {},
+                    onFindOnPage = { findClicked = true },
+                    onDecreaseText = {},
+                    onIncreaseText = {},
+                    onOpenFullPageMenu = { moreClicked = true },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quick_menu_hide_distracting").performClick()
+        composeRule.onNodeWithTag("quick_menu_find").performClick()
+        composeRule.onNodeWithTag("quick_menu_more_button").performClick()
+        assertTrue(hideClicked)
+        assertTrue(findClicked)
+        assertTrue(moreClicked)
     }
 }

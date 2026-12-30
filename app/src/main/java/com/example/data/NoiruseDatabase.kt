@@ -21,8 +21,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DownloadEntity::class,
         BrowserProfileEntity::class,
         SavedLoginEntity::class,
+        HiddenElementEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class NoiruseDatabase : RoomDatabase() {
@@ -38,6 +39,7 @@ abstract class NoiruseDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun profileDao(): ProfileDao
     abstract fun savedLoginDao(): SavedLoginDao
+    abstract fun hiddenElementDao(): HiddenElementDao
 
     companion object {
         @Volatile
@@ -230,6 +232,33 @@ abstract class NoiruseDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE site_permissions ADD COLUMN desktopSite INTEGER NOT NULL DEFAULT 0",
+                )
+                db.execSQL(
+                    "ALTER TABLE site_permissions ADD COLUMN autoReader INTEGER NOT NULL DEFAULT 0",
+                )
+                db.execSQL(
+                    "ALTER TABLE bookmarks ADD COLUMN folder TEXT NOT NULL DEFAULT ''",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS hidden_elements (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        host TEXT NOT NULL,
+                        selector TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_hidden_elements_host ON hidden_elements (host)",
+                )
+            }
+        }
+
         fun getInstance(context: Context): NoiruseDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -237,7 +266,13 @@ abstract class NoiruseDatabase : RoomDatabase() {
                     NoiruseDatabase::class.java,
                     "noiruse.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                    )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

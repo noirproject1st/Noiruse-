@@ -19,6 +19,8 @@ import com.example.data.AppearancePreferences
 import com.example.data.BrowserPreferences
 import com.example.data.BrowserProfileEntity
 import com.example.data.DownloadEntity
+import com.example.data.HiddenElementDao
+import com.example.data.HiddenElementEntity
 import com.example.data.LibraryRepository
 import com.example.data.OfflinePageEntity
 import com.example.data.Phase5Repository
@@ -38,10 +40,13 @@ import com.example.data.TabGroupEntity
 import com.example.data.ThemeMode
 import com.example.util.AutofillSystemHelper
 import com.example.util.ConnectivityMonitor
+import com.example.util.CustomTabHelper
 import com.example.util.DownloadHelper
 import com.example.util.HomeShortcutHelper
+import com.example.util.MlKitTranslateHelper
 import com.example.util.PageSpeechHelper
 import com.example.util.PrivateLockHelper
+import com.example.util.ResumableDownloader
 import com.example.util.TranslateHelper
 import com.example.util.UrlResolver
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +71,7 @@ class BrowserViewModel(
     private val appearancePreferences: AppearancePreferences,
     private val phase5Repository: Phase5Repository? = null,
     private val browserPreferences: BrowserPreferences = BrowserPreferences(appContext),
+    private val hiddenElementDao: HiddenElementDao? = null,
 ) : ViewModel() {
 
     private val speechHelper = PageSpeechHelper(appContext)
@@ -79,6 +85,11 @@ class BrowserViewModel(
     private val tabProgress = mutableMapOf<String, Float>()
     private val tabCanGoBack = mutableMapOf<String, Boolean>()
     private val tabCanGoForward = mutableMapOf<String, Boolean>()
+    private val tabPageColors = mutableMapOf<String, Int>()
+    private val tabPageTrackers = mutableMapOf<String, Int>()
+    private val hiddenUndoStack = mutableMapOf<String, ArrayDeque<String>>()
+    private val activeDownloadJobs = mutableMapOf<String, Job>()
+    private val autoReaderTriggeredForUrl = mutableSetOf<String>()
     private var slowPageJob: Job? = null
     private var undoClearJob: Job? = null
     private var toastClearJob: Job? = null
@@ -102,6 +113,13 @@ class BrowserViewModel(
                 tabErrors.remove(tabId)
                 tabLoading[tabId] = true
                 tabProgress[tabId] = 0.08f
+                tabPageTrackers[tabId] = 0
+                val host = PrivacyRepository.normalizeHost(url)
+                val siteRule = _uiState.value.sitePermissions.firstOrNull { it.host == host }
+                if (siteRule != null && siteRule.desktopSite && !webViewManager.isDesktopMode(tabId)) {
+                    webViewManager.setDesktopMode(tabId, true)
+                }
+                val isGoogleAuth = CustomTabHelper.isGoogleSignInUrl(url)
                 updateTabMetaLocalAndDb(tabId, url, title = null)
                 if (tabId == _uiState.value.currentActiveTabId) {
                     _uiState.update {
@@ -111,6 +129,9 @@ class BrowserViewModel(
                             isSlowPage = false,
                             pageError = null,
                             isBarCompact = false,
+                            currentPageTrackersBlocked = 0,
+                            showGoogleSignInBanner = isGoogleAuth,
+                            isHideModeActive = false,
                         )
                     }
                     restartSlowPageWatchdog(tabId)
@@ -152,6 +173,14 @@ class BrowserViewModel(
                         captureThumbnailAsync(tabId)
                     }
                 }
+                val pageHost = PrivacyRepository.normalizeHost(url)
+                if (pageHost.isNotBlank()) {
+                    applySavedHiddenElementsForHost(tabId, pageHost)
+                    val siteRule = _uiState.value.sitePermissions.firstOrNull { it.host == pageHost }
+                    if (siteRule?.autoReader == true && tabId == _uiState.value.currentActiveTabId && autoReaderTriggeredForUrl.add(url)) {
+                        openReaderMode()
+                    }
+                }
                 if (tabId == _uiState.value.currentActiveTabId) {
                     slowPageJob?.cancel()
                     _uiState.update {
@@ -162,6 +191,8 @@ class BrowserViewModel(
                             isSlowPage = false,
                             canGoBack = canGoBack,
                             canGoForward = canGoForward,
+                            isDesktopSiteActive = webViewManager.isDesktopMode(tabId),
+                            showGoogleSignInBanner = CustomTabHelper.isGoogleSignInUrl(url),
                         )
                     }
                 }
@@ -273,6 +304,11 @@ class BrowserViewModel(
                 trackerHost: String,
                 category: String,
             ) {
+                val nextPageCount = (tabPageTrackers[tabId] ?: 0) + 1
+                tabPageTrackers[tabId] = nextPageCount
+                if (tabId == _uiState.value.currentActiveTabId) {
+                    _uiState.update { it.copy(currentPageTrackersBlocked = nextPageCount) }
+                }
                 if (isPrivate) {
                     // Never write private browsing tracker logs to disk.
                     _uiState.update { it.copy(privateSessionBlockedCount = it.privateSessionBlockedCount + 1) }
@@ -344,6 +380,21 @@ class BrowserViewModel(
                     }
                 }
             }
+
+            override fun onPageColorSampled(tabId: String, colorArgb: Int?) {
+                if (colorArgb != null) {
+                    tabPageColors[tabId] = colorArgb
+                } else {
+                    tabPageColors.remove(tabId)
+                }
+                if (tabId == _uiState.value.currentActiveTabId) {
+                    _uiState.update { it.copy(sampledPageColorArgb = colorArgb) }
+                }
+            }
+
+            override fun onElementHidden(tabId: String, url: String, selector: String) {
+                recordHiddenElement(tabId, url, selector)
+            }
         },
     ).apply {
         setOnEvictListener { evictedTabId, bundle ->
@@ -356,6 +407,7 @@ class BrowserViewModel(
     }
 
     init {
+        _uiState.update { it.copy(isMultiProfileSupported = webViewManager.isMultiProfileSupported()) }
         observeConnectivity()
         observeAppearance()
         observePrivacy()
@@ -553,6 +605,8 @@ class BrowserViewModel(
                         } else {
                             state.activeTextZoomPercent
                         },
+                        sampledPageColorArgb = if (activeChanged) tabPageColors[resolvedActiveId] else state.sampledPageColorArgb,
+                        currentPageTrackersBlocked = if (activeChanged) (tabPageTrackers[resolvedActiveId] ?: 0) else state.currentPageTrackersBlocked,
                     )
                 }
                 pendingExternalLaunchUrl?.let { launchUrl ->
@@ -585,6 +639,7 @@ class BrowserViewModel(
             initialUrl = tab.url.takeIf { it.isNotBlank() },
             initialScrollY = if (isPrivate) 0 else tab.scrollY,
             isPrivate = isPrivate,
+            groupId = tab.groupId,
         )
         tabCanGoBack[tab.id] = wv.canGoBack()
         tabCanGoForward[tab.id] = wv.canGoForward()
@@ -2295,10 +2350,22 @@ class BrowserViewModel(
     }
 
     fun toggleDesktopSiteForActiveTab() {
-        val activeId = _uiState.value.currentActiveTabId ?: return
-        val next = !webViewManager.isDesktopMode(activeId)
-        webViewManager.setDesktopMode(activeId, next)
-        _uiState.update { it.copy(isDesktopSiteActive = next, isPageActionsOpen = false) }
+        val activeTab = _uiState.value.activeTab ?: return
+        val next = !webViewManager.isDesktopMode(activeTab.id)
+        webViewManager.setDesktopMode(activeTab.id, next)
+        val host = PrivacyRepository.normalizeHost(activeTab.url)
+        if (host.isNotBlank() && !_uiState.value.isPrivateMode) {
+            viewModelScope.launch {
+                privacyRepository.updateSitePermission(host) { it.copy(desktopSite = next) }
+            }
+        }
+        _uiState.update {
+            it.copy(
+                isDesktopSiteActive = next,
+                isPageActionsOpen = false,
+                isPageMenuSheetOpen = false,
+            )
+        }
         showToast(
             appContext.getString(
                 if (next) R.string.toast_desktop_site_on else R.string.toast_desktop_site_off,
@@ -2381,29 +2448,102 @@ class BrowserViewModel(
         contentDisposition: String?,
         mimeType: String?,
     ) {
-        val result = DownloadHelper.enqueueDownload(
-            context = appContext,
-            url = url,
-            userAgent = userAgent,
-            contentDisposition = contentDisposition,
-            mimeType = mimeType,
-        )
-        if (result == null) {
+        val isHttp = url.startsWith("https://", ignoreCase = true) ||
+            url.startsWith("http://", ignoreCase = true)
+        if (!isHttp) {
             showToast(appContext.getString(R.string.toast_download_failed))
             return
         }
-        showToast(appContext.getString(R.string.toast_download_started, result.fileName))
+        val guessed = runCatching {
+            android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType)
+        }.getOrNull()
+        val fileName = DownloadHelper.sanitizeFileName(guessed)
+        val safeMime = mimeType?.trim().orEmpty()
+        val downloadId = UUID.randomUUID().toString()
+        showToast(appContext.getString(R.string.toast_download_started, fileName))
+
         if (!isPrivate) {
             viewModelScope.launch {
-                phase5Repository?.recordDownload(
-                    systemDownloadId = result.systemDownloadId,
+                val entity = DownloadEntity(
+                    id = downloadId,
+                    systemDownloadId = -1L,
                     url = url,
-                    fileName = result.fileName,
-                    mimeType = result.mimeType,
+                    fileName = fileName,
+                    mimeType = safeMime,
                     status = DownloadEntity.STATUS_RUNNING,
                 )
+                phase5Repository?.upsertDownload(entity)
+                startResumableDownload(entity, userAgent)
             }
+        } else {
+            val entity = DownloadEntity(
+                id = downloadId,
+                systemDownloadId = -1L,
+                url = url,
+                fileName = fileName,
+                mimeType = safeMime,
+                status = DownloadEntity.STATUS_RUNNING,
+            )
+            startResumableDownload(entity, userAgent)
         }
+    }
+
+    private fun startResumableDownload(entity: DownloadEntity, userAgent: String? = null) {
+        activeDownloadJobs[entity.id]?.cancel()
+        activeDownloadJobs[entity.id] = viewModelScope.launch {
+            phase5Repository?.updateDownloadStatus(entity.id, DownloadEntity.STATUS_RUNNING, entity.sizeBytes, entity.localUri)
+            val result = ResumableDownloader.download(
+                context = appContext,
+                downloadId = entity.id,
+                url = entity.url,
+                fileName = entity.fileName,
+                userAgent = userAgent,
+                onProgress = { progress ->
+                    _uiState.update { state ->
+                        val nextMap = state.downloadProgressBytes.toMutableMap()
+                        nextMap[entity.id] = progress.downloadedBytes to progress.totalBytes
+                        state.copy(downloadProgressBytes = nextMap)
+                    }
+                },
+            )
+            result.onSuccess { (uri, totalBytes) ->
+                phase5Repository?.updateDownloadStatus(
+                    id = entity.id,
+                    status = DownloadEntity.STATUS_COMPLETED,
+                    sizeBytes = totalBytes,
+                    localUri = uri.toString(),
+                )
+                showToast("${entity.fileName} saved")
+            }.onFailure { err ->
+                if (err is ResumableDownloader.PausedException) {
+                    phase5Repository?.updateDownloadStatus(
+                        id = entity.id,
+                        status = DownloadEntity.STATUS_PAUSED,
+                        sizeBytes = err.totalBytes.coerceAtLeast(err.downloadedBytes),
+                        localUri = ResumableDownloader.partFile(appContext, entity.id, entity.fileName).toURI().toString(),
+                    )
+                    if (!err.supportsResume && err.downloadedBytes > 0L) {
+                        showToast(appContext.getString(R.string.download_range_unsupported))
+                    }
+                } else {
+                    phase5Repository?.updateDownloadStatus(
+                        id = entity.id,
+                        status = DownloadEntity.STATUS_FAILED,
+                        sizeBytes = entity.sizeBytes,
+                        localUri = entity.localUri,
+                    )
+                }
+            }
+            activeDownloadJobs.remove(entity.id)
+        }
+    }
+
+    fun pauseDownload(id: String) {
+        ResumableDownloader.pause(id)
+    }
+
+    fun resumeDownload(item: DownloadEntity) {
+        startResumableDownload(item)
     }
 
     fun openDownloadsSheet() {
@@ -2619,6 +2759,338 @@ class BrowserViewModel(
         _uiState.update { it.copy(isSettingsSheetOpen = false) }
     }
 
+    // --- Noir Browser iOS 26 Liquid Glass Menus & Features ---
+
+    fun openMoreMenu() {
+        _uiState.update {
+            it.copy(
+                isMoreMenuOpen = true,
+                isQuickPageMenuOpen = false,
+                isAddressEditing = false,
+            )
+        }
+    }
+
+    fun closeMoreMenu() {
+        _uiState.update { it.copy(isMoreMenuOpen = false) }
+    }
+
+    fun openQuickPageMenu() {
+        val host = PrivacyRepository.normalizeHost(_uiState.value.activeTab?.url.orEmpty())
+        if (host.isNotBlank()) {
+            refreshHiddenSelectorsForHost(host)
+        }
+        _uiState.update {
+            it.copy(
+                isQuickPageMenuOpen = true,
+                isMoreMenuOpen = false,
+                isAddressEditing = false,
+            )
+        }
+    }
+
+    fun closeQuickPageMenu() {
+        _uiState.update { it.copy(isQuickPageMenuOpen = false) }
+    }
+
+    fun openPageMenuSheet() {
+        _uiState.update {
+            it.copy(
+                isQuickPageMenuOpen = false,
+                isMoreMenuOpen = false,
+                isPageMenuSheetOpen = true,
+            )
+        }
+    }
+
+    fun closePageMenuSheet() {
+        _uiState.update { it.copy(isPageMenuSheetOpen = false) }
+    }
+
+    fun openAddBookmarkToDialog() {
+        _uiState.update {
+            it.copy(
+                isMoreMenuOpen = false,
+                isPageMenuSheetOpen = false,
+                isAddBookmarkToOpen = true,
+            )
+        }
+    }
+
+    fun closeAddBookmarkToDialog() {
+        _uiState.update { it.copy(isAddBookmarkToOpen = false) }
+    }
+
+    fun saveBookmarkToFolder(folder: String, isFavorite: Boolean) {
+        val tab = _uiState.value.activeTab ?: return
+        _uiState.update { it.copy(isAddBookmarkToOpen = false) }
+        if (tab.isBlank || UrlResolver.isOfflineFile(tab.url)) return
+        viewModelScope.launch {
+            if (folder == "Reading List") {
+                libraryRepository.addToReadingList(tab.url, tab.title)
+                showToast(appContext.getString(R.string.toast_reading_added))
+            } else {
+                libraryRepository.saveBookmark(
+                    url = tab.url,
+                    title = tab.title,
+                    isFavorite = isFavorite,
+                    profileId = _uiState.value.activeProfileId,
+                    folder = folder,
+                )
+                showToast(appContext.getString(R.string.toast_bookmark_added))
+            }
+        }
+    }
+
+    fun hideToolbarManually() {
+        _uiState.update {
+            it.copy(
+                isPageMenuSheetOpen = false,
+                isQuickPageMenuOpen = false,
+                isMoreMenuOpen = false,
+                isToolbarManuallyHidden = true,
+                isBarCompact = true,
+            )
+        }
+        showToast(appContext.getString(R.string.toast_toolbar_hidden))
+    }
+
+    fun showToolbarManually() {
+        _uiState.update { it.copy(isToolbarManuallyHidden = false, isBarCompact = false) }
+    }
+
+    fun openConnectionSecurity() {
+        val activeTab = _uiState.value.activeTab ?: return
+        val info = webViewManager.inspectConnectionSecurity(activeTab.id, activeTab.url)
+        _uiState.update {
+            it.copy(
+                isPageMenuSheetOpen = false,
+                isConnectionSecurityOpen = true,
+                connectionSecurityInfo = info,
+            )
+        }
+    }
+
+    fun closeConnectionSecurity() {
+        _uiState.update { it.copy(isConnectionSecurityOpen = false) }
+    }
+
+    fun openReportIssue() {
+        _uiState.update {
+            it.copy(
+                isPageMenuSheetOpen = false,
+                isReportIssueOpen = true,
+            )
+        }
+    }
+
+    fun closeReportIssue() {
+        _uiState.update { it.copy(isReportIssueOpen = false) }
+    }
+
+    fun buildWebsiteIssueReport(note: String): String {
+        val tab = _uiState.value.activeTab
+        val url = tab?.url.orEmpty()
+        val host = PrivacyRepository.normalizeHost(url)
+        val blocked = _uiState.value.currentPageTrackersBlocked
+        return buildString {
+            appendLine("Noir Browser — Website Issue Report")
+            appendLine("URL: $url")
+            appendLine("Host: $host")
+            appendLine("Trackers blocked on page: $blocked")
+            appendLine("Desktop mode: ${_uiState.value.isDesktopSiteActive}")
+            if (note.isNotBlank()) {
+                appendLine("Note: ${note.trim()}")
+            }
+        }
+    }
+
+    fun printCurrentPage(hostContext: Context) {
+        val activeTab = _uiState.value.activeTab ?: return
+        _uiState.update { it.copy(isPageMenuSheetOpen = false) }
+        val ok = webViewManager.printTab(hostContext, activeTab.id, activeTab.title)
+        if (!ok) {
+            showToast(appContext.getString(R.string.toast_print_unavailable))
+        }
+    }
+
+    fun toggleAutoReaderForHost(host: String, enabled: Boolean) {
+        val clean = PrivacyRepository.normalizeHost(host)
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            privacyRepository.updateSitePermission(clean) { it.copy(autoReader = enabled) }
+        }
+    }
+
+    fun toggleDesktopSiteForHost(host: String, enabled: Boolean) {
+        val activeTab = _uiState.value.activeTab
+        val clean = PrivacyRepository.normalizeHost(host)
+        if (clean.isNotBlank()) {
+            viewModelScope.launch {
+                privacyRepository.updateSitePermission(clean) { it.copy(desktopSite = enabled) }
+            }
+        }
+        if (activeTab != null && PrivacyRepository.normalizeHost(activeTab.url) == clean) {
+            webViewManager.setDesktopMode(activeTab.id, enabled)
+            _uiState.update { it.copy(isDesktopSiteActive = enabled) }
+        }
+    }
+
+    // --- Hide Distracting Items ---
+
+    fun startHideMode() {
+        val activeTab = _uiState.value.activeTab ?: return
+        if (activeTab.isBlank) return
+        val host = PrivacyRepository.normalizeHost(activeTab.url)
+        refreshHiddenSelectorsForHost(host)
+        _uiState.update {
+            it.copy(
+                isQuickPageMenuOpen = false,
+                isPageMenuSheetOpen = false,
+                isHideModeActive = true,
+            )
+        }
+        webViewManager.setHidePickerEnabled(activeTab.id, true)
+    }
+
+    fun stopHideMode() {
+        _uiState.value.currentActiveTabId?.let { webViewManager.setHidePickerEnabled(it, false) }
+        _uiState.update { it.copy(isHideModeActive = false) }
+    }
+
+    private fun recordHiddenElement(tabId: String, url: String, selector: String) {
+        val host = PrivacyRepository.normalizeHost(url)
+        if (host.isBlank() || selector.isBlank()) return
+        val stack = hiddenUndoStack.getOrPut(host) { ArrayDeque() }
+        stack.addLast(selector)
+        viewModelScope.launch {
+            if (!_uiState.value.isPrivateMode) {
+                hiddenElementDao?.upsert(
+                    HiddenElementEntity(
+                        id = UUID.randomUUID().toString(),
+                        host = host,
+                        selector = selector,
+                    ),
+                )
+            }
+            val updated = _uiState.value.hiddenSelectorsForCurrentHost + selector
+            _uiState.update { it.copy(hiddenSelectorsForCurrentHost = updated.distinct()) }
+            webViewManager.applyHiddenSelectors(tabId, updated.distinct())
+            showToast(appContext.getString(R.string.toast_element_hidden))
+        }
+    }
+
+    fun undoLastHiddenElement() {
+        val activeTab = _uiState.value.activeTab ?: return
+        val host = PrivacyRepository.normalizeHost(activeTab.url)
+        if (host.isBlank()) return
+        val last = hiddenUndoStack[host]?.removeLastOrNull()
+            ?: _uiState.value.hiddenSelectorsForCurrentHost.lastOrNull()
+            ?: return
+        viewModelScope.launch {
+            hiddenElementDao?.deleteByHostAndSelector(host, last)
+            val remaining = _uiState.value.hiddenSelectorsForCurrentHost.filterNot { it == last }
+            _uiState.update { it.copy(hiddenSelectorsForCurrentHost = remaining) }
+            webViewManager.applyHiddenSelectors(activeTab.id, remaining)
+            showToast(appContext.getString(R.string.toast_hidden_restored))
+        }
+    }
+
+    fun resetHiddenElementsForCurrentHost() {
+        val activeTab = _uiState.value.activeTab ?: return
+        val host = PrivacyRepository.normalizeHost(activeTab.url)
+        if (host.isBlank()) return
+        hiddenUndoStack[host]?.clear()
+        viewModelScope.launch {
+            hiddenElementDao?.clearForHost(host)
+            _uiState.update { it.copy(hiddenSelectorsForCurrentHost = emptyList()) }
+            webViewManager.applyHiddenSelectors(activeTab.id, emptyList())
+            showToast(appContext.getString(R.string.toast_hidden_restored))
+        }
+    }
+
+    private fun refreshHiddenSelectorsForHost(host: String) {
+        viewModelScope.launch {
+            val saved = hiddenElementDao?.getForHost(host)?.map { it.selector }.orEmpty()
+            _uiState.update { it.copy(hiddenSelectorsForCurrentHost = saved) }
+        }
+    }
+
+    private fun applySavedHiddenElementsForHost(tabId: String, host: String) {
+        if (hiddenElementDao == null) return
+        viewModelScope.launch {
+            val saved = hiddenElementDao.getForHost(host).map { it.selector }
+            if (tabId == _uiState.value.currentActiveTabId) {
+                _uiState.update { it.copy(hiddenSelectorsForCurrentHost = saved) }
+            }
+            if (saved.isNotEmpty()) {
+                webViewManager.applyHiddenSelectors(tabId, saved)
+            }
+        }
+    }
+
+    // --- On-Device ML Kit Translation (en <-> bn) with Google Translate Web Fallback ---
+
+    fun translateWithMlKit(targetLangCode: String) {
+        val activeTab = _uiState.value.activeTab ?: return
+        if (activeTab.isBlank || UrlResolver.isOfflineFile(activeTab.url)) {
+            showToast(appContext.getString(R.string.toast_translate_unavailable))
+            return
+        }
+        _uiState.update {
+            it.copy(
+                isQuickPageMenuOpen = false,
+                isTranslateSheetOpen = false,
+                isTranslatingOnDevice = true,
+                isReaderOpen = true,
+                isReaderLoading = true,
+            )
+        }
+        webViewManager.extractReaderArticle(activeTab.id) { article ->
+            if (article == null || article.blocks.isEmpty()) {
+                _uiState.update { it.copy(isTranslatingOnDevice = false, isReaderOpen = false, isReaderLoading = false) }
+                showToast(appContext.getString(R.string.toast_translate_failed))
+                translateCurrentPage(targetLangCode)
+                return@extractReaderArticle
+            }
+            viewModelScope.launch {
+                val texts = listOf(article.title) + article.blocks.map { it.text }
+                val res = MlKitTranslateHelper.translateParagraphs(texts, targetLangCode)
+                res.onSuccess { translated ->
+                    val newTitle = translated.firstOrNull().orEmpty().ifBlank { article.title }
+                    val newBlocks = article.blocks.mapIndexed { idx, block ->
+                        block.copy(text = translated.getOrNull(idx + 1).orEmpty().ifBlank { block.text })
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isTranslatingOnDevice = false,
+                            isReaderLoading = false,
+                            readerArticle = article.copy(title = newTitle, blocks = newBlocks),
+                        )
+                    }
+                    showToast(appContext.getString(R.string.toast_translate_done))
+                }.onFailure {
+                    _uiState.update { it.copy(isTranslatingOnDevice = false, isReaderOpen = false, isReaderLoading = false) }
+                    showToast(appContext.getString(R.string.toast_translate_failed))
+                    translateCurrentPage(targetLangCode)
+                }
+            }
+        }
+    }
+
+    // --- Chrome Custom Tab Fallback for Google Sign-In ---
+
+    fun openCurrentInCustomTab(hostContext: Context) {
+        val url = _uiState.value.activeTab?.url.orEmpty()
+        val ok = CustomTabHelper.openInCustomTab(hostContext, url)
+        if (!ok) {
+            showToast(appContext.getString(R.string.toast_custom_tab_failed))
+        }
+    }
+
+    fun dismissGoogleSignInBanner() {
+        _uiState.update { it.copy(showGoogleSignInBanner = false) }
+    }
 
     override fun onCleared() {
         slowPageJob?.cancel()
@@ -2650,6 +3122,7 @@ class BrowserViewModel(
         private val appearancePreferences: AppearancePreferences,
         private val phase5Repository: Phase5Repository? = null,
         private val browserPreferences: BrowserPreferences? = null,
+        private val hiddenElementDao: HiddenElementDao? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -2663,6 +3136,7 @@ class BrowserViewModel(
                 appearancePreferences = appearancePreferences,
                 phase5Repository = phase5Repository,
                 browserPreferences = browserPreferences ?: BrowserPreferences(appContext),
+                hiddenElementDao = hiddenElementDao,
             ) as T
         }
     }

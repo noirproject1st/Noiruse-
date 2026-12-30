@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Noiruse</string>
+    <string name="app_name">Noir Browser</string>
     <string name="address_bar_placeholder">Search or enter website</string>
     <string name="address_bar_accessibility">Address bar</string>
     <string name="search_field_clear">Clear address</string>
@@ -20,7 +20,7 @@
     <string name="nav_close_tab">Close tab</string>
     <string name="nav_close_all_tabs">Close All</string>
 
-    <string name="start_title">Noiruse</string>
+    <string name="start_title">Noir Browser</string>
     <string name="start_subtitle">Clean, focused browsing. Enter a web address or search below to begin.</string>
     <string name="start_phase_hint">Tap the bar below to browse</string>
     <string name="new_tab_title">New Tab</string>
@@ -38,7 +38,7 @@
     <string name="offline_banner">No internet connection</string>
     <string name="slow_page_banner">This page is taking longer than usual…</string>
     <string name="error_no_internet_title">You\'re offline</string>
-    <string name="error_no_internet_body">Noiruse cannot open this page because your device is not connected to the internet.</string>
+    <string name="error_no_internet_body">Noir Browser cannot open this page because your device is not connected to the internet.</string>
     <string name="error_load_failed_title">Can\'t open this page</string>
     <string name="error_load_failed_body">The server could not be reached or took too long to respond.</string>
     <string name="error_ssl_title">Connection is not private</string>
@@ -170,7 +170,7 @@
     <string name="private_lock_body">Unlock with your device screen lock or biometrics to view private tabs.</string>
     <string name="private_lock_unlock">Unlock Private Tabs</string>
     <string name="private_lock_prompt_title">Unlock Private Browsing</string>
-    <string name="private_lock_prompt_subtitle">Confirm it\'s you to access private tabs in Noiruse</string>
+    <string name="private_lock_prompt_subtitle">Confirm it\'s you to access private tabs in Noir Browser</string>
     <string name="private_lock_switch_regular">Switch to Regular Tabs</string>
     <string name="private_lock_now">Lock Now</string>
     <string name="private_lock_unavailable">Set up a screen lock in device Settings to lock Private Browsing.</string>
@@ -200,7 +200,7 @@
     <string name="toast_popup_blocked">Pop-up blocked</string>
 
     <string name="error_fraud_title">Deceptive Website Warning</string>
-    <string name="error_fraud_default_body">Noiruse stopped loading this page to help protect your passwords, personal info, or device.</string>
+    <string name="error_fraud_default_body">Noir Browser stopped loading this page to help protect your passwords, personal info, or device.</string>
     <string name="error_fraud_back_safety">Go Back to Safety</string>
 
     <string name="site_permissions_title">Site Permissions</string>
@@ -328,5 +328,89 @@
     <string name="settings_external_apps">Open External Apps</string>
     <string name="settings_external_apps_sub">Allow links like tel:, mailto:, or app intents</string>
     <string name="settings_limitations_title">About &amp; WebView Notes</string>
-    <string name="settings_limitations_body">Noiruse stores data locally with no login server or paid API. Android WebView shares one cookie/storage store across tabs &amp; profiles, native passkeys depend on Android 14+ and your system password manager, and page translation uses free Google Translate Web.</string>
+    <string name="settings_limitations_body">Noir Browser stores data locally with no cloud server or paid API. Real page color tinting adapts the floating glass bar smoothly without blurry WebView capture artifacts. Multi-Profile Tab Group isolation uses AndroidX WebKit when supported by your device WebView. On-device translation uses ML Kit (en ↔ bn) with Google Translate Web fallback, and downloads use HTTP Range pause/resume when supported by the server.</string>
+
+    <!-- Noir Browser iOS 26 Liquid Glass UI strings -->
+    <string name="more_menu_desc">More options</string>
+    <string name="page_menu_title">Page Menu</string>
+    <string name="page_menu_desc">Open page menu</string>
+    <string name="menu_share">Share</string>
+    <string name="menu_add_to_bookmarks">Add to Bookmarks</string>
+    <string name="menu_remove_bookmark">Remove Bookmark</string>
+    <string name="menu_add_bookmark_to">Add Bookmark to…</string>
+    <string name="menu_new_tab">New Tab</string>
+    <string name="menu_new_private_tab">New Private Tab</string>
+    <string name="menu_bookmarks">Bookmarks</string>
+    <string name="menu_all_tabs">All Tabs</string>
+    <string name="menu_bookmark_folder_hint">Folder name (optional)</string>
+    <string name="menu_bookmark_folder_favorites">Favorites</string>
+    <string name="menu_bookmark_folder_reading">Reading List</string>
+    <string name="menu_bookmark_folder_general">Bookmarks</string>
+
+    <string name="quick_hide_distracting">Hide Distracting Items</string>
+    <string name="quick_hide_clear_all">Show Hidden Items (%1$d)</string>
+    <string name="quick_translate_en">Translate to English</string>
+    <string name="quick_translate_bn">Translate to Bangla</string>
+    <string name="quick_text_smaller">Decrease text size</string>
+    <string name="quick_text_larger">Increase text size</string>
+    <string name="hide_mode_banner">Tap an element to hide</string>
+    <string name="hide_mode_done">Done</string>
+    <string name="hide_mode_undo">Undo</string>
+    <string name="hide_mode_reset">Reset Site</string>
+    <string name="toast_element_hidden">Item hidden for this site</string>
+    <string name="toast_hidden_restored">Hidden items restored</string>
+
+    <string name="page_section_actions">Page Actions</string>
+    <string name="page_section_tab_actions">Tab Actions</string>
+    <string name="page_section_website_settings">Website Settings for %1$s</string>
+    <string name="page_action_no_trackers">No Trackers Contacted</string>
+    <string name="page_action_trackers_count">%1$d Trackers Blocked</string>
+    <string name="page_action_hide_toolbar">Hide Toolbar</string>
+    <string name="page_action_print">Print</string>
+    <string name="page_action_report_issue">Report a Website Issue</string>
+    <string name="page_action_connection_security">Connection Security Details</string>
+    <string name="page_action_use_reader_auto">Use Reader Automatically</string>
+    <string name="page_action_move_to_group">Move to Tab Group</string>
+    <string name="page_action_pin_tab">Pin Tab</string>
+    <string name="page_action_unpin_tab">Unpin Tab</string>
+    <string name="site_perm_state_deny">Deny</string>
+
+    <string name="security_details_title">Connection Security</string>
+    <string name="security_https_title">Encrypted Connection (HTTPS)</string>
+    <string name="security_http_title">Not Secure (HTTP)</string>
+    <string name="security_protocol_label">Protocol</string>
+    <string name="security_host_label">Host</string>
+    <string name="security_issued_to">Issued To</string>
+    <string name="security_issued_by">Issued By</string>
+    <string name="security_valid_until">Valid Until</string>
+    <string name="security_no_cert">Certificate details are unavailable for this connection.</string>
+
+    <string name="report_issue_title">Report a Website Issue</string>
+    <string name="report_issue_note_hint">Describe what looked broken or blocked (optional)</string>
+    <string name="report_issue_copy">Copy Details</string>
+    <string name="report_issue_share">Share Report</string>
+    <string name="toast_issue_copied">Website issue details copied</string>
+    <string name="toast_print_unavailable">Printing is unavailable on this page</string>
+    <string name="toast_toolbar_hidden">Toolbar hidden — tap bottom bar to restore</string>
+
+    <string name="multi_profile_supported">Separate logins &amp; cookies per Tab Group are active on this device.</string>
+    <string name="multi_profile_unsupported">Your device WebView does not support Multi-Profile isolation, so Tab Groups share logins/cookies.</string>
+
+    <string name="google_signin_banner">Google Sign-In works best in Chrome Custom Tabs. Logins there are not shared with WebView tabs.</string>
+    <string name="google_signin_open_custom_tab">Open in Custom Tab</string>
+    <string name="toast_custom_tab_failed">Could not open Chrome Custom Tab</string>
+
+    <string name="download_pause">Pause</string>
+    <string name="download_resume">Resume</string>
+    <string name="download_status_paused">Paused</string>
+    <string name="download_range_unsupported">Server does not support pause/resume (restarting download).</string>
+
+    <string name="translate_mlkit_title">On-Device Translate (ML Kit)</string>
+    <string name="translate_mlkit_sub">Translates extracted article text privately on your phone between English and Bangla (first use downloads ~30 MB model).</string>
+    <string name="translate_downloading_model">Preparing on-device translation model…</string>
+    <string name="translate_web_fallback">Open via Google Translate Web</string>
+    <string name="toast_translate_done">Translated with on-device ML Kit</string>
+    <string name="toast_translate_failed">On-device model unavailable — opening web translator</string>
+    <string name="swipe_to_close_hint">Swipe card sideways to close</string>
+    <string name="toolbar_restore_desc">Show browser toolbar</string>
 </resources>

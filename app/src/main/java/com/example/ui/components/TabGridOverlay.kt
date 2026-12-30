@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -9,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -56,19 +59,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -77,7 +85,10 @@ import com.example.data.TabEntity
 import com.example.data.TabGroupEntity
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.UrlResolver
+import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun TabGridOverlay(
@@ -304,6 +315,17 @@ fun TabGridOverlay(
                             )
                         }
                     }
+                }
+
+                if (regularTabs.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.swipe_to_close_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.58f),
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(bottom = 8.dp),
+                    )
                 }
 
                 // Adaptive tab grid with sleek Pinned strip + regular tab cards
@@ -660,10 +682,59 @@ private fun TabPreviewCard(
     val isSecure = UrlResolver.isSecure(tab.url)
     val hasThumbnail = !isPrivateMode && !tab.isBlank && thumbnailFile.exists()
     var menuExpanded by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val offsetX = remember { Animatable(0f) }
+    val dismissThresholdPx = with(density) { 108.dp.toPx() }
+    val dismissTargetPx = with(density) { 360.dp.toPx() }
+    val progress = (abs(offsetX.value) / dismissThresholdPx).coerceIn(0f, 1f)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+            .graphicsLayer {
+                alpha = 1f - (progress * 0.55f)
+                rotationZ = (offsetX.value / dismissThresholdPx) * 4.5f
+            }
+            .pointerInput(tab.id) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        val current = offsetX.value
+                        if (abs(current) >= dismissThresholdPx) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch {
+                                val target = if (current >= 0f) dismissTargetPx else -dismissTargetPx
+                                offsetX.animateTo(
+                                    target,
+                                    spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
+                                )
+                                onClose()
+                            }
+                        } else {
+                            scope.launch {
+                                offsetX.animateTo(
+                                    0f,
+                                    spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                                )
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            offsetX.animateTo(
+                                0f,
+                                spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                            )
+                        }
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        scope.launch { offsetX.snapTo(offsetX.value + dragAmount) }
+                    },
+                )
+            }
             .testTag("tab_card_${tab.id}"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

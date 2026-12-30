@@ -26,6 +26,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +63,7 @@ fun TabGroupsSheet(
     onRenameGroup: (String, String) -> Unit,
     onDeleteGroup: (String) -> Unit,
     onDismiss: () -> Unit,
+    isMultiProfileSupported: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val glass = NoiruseThemeTokens.glass
@@ -110,7 +113,48 @@ fun TabGroupsSheet(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (isMultiProfileSupported) {
+                                glass.accentSoft
+                            } else {
+                                glass.glassFillInput.copy(alpha = 0.7f)
+                            },
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("tab_groups_profile_status"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isMultiProfileSupported) Icons.Rounded.Shield else Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = if (isMultiProfileSupported) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            if (isMultiProfileSupported) {
+                                R.string.multi_profile_supported
+                            } else {
+                                R.string.multi_profile_unsupported
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 if (isCreating || renamingGroup != null) {
                     val isRename = renamingGroup != null
