@@ -29,6 +29,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 
 @Composable
@@ -50,29 +53,22 @@ fun PrivateLockOverlay(
             modifier = Modifier
                 .widthIn(max = 400.dp)
                 .fillMaxWidth(),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 20.dp,
+            shape = NoiruseRadius.Menu,
+            tier = GlassTier.SHEET,
+            contourGlow = true,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 28.dp, vertical = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(glass.accentSoft),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
+                NoiruseIconBadge(
+                    icon = Icons.Rounded.Lock,
+                    brush = NoiruseGradients.badgeViolet,
+                    size = 64.dp,
+                    iconSize = 30.dp,
+                )
 
                 Spacer(modifier = Modifier.height(4.dp))
 

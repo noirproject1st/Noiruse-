@@ -39,6 +39,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.RecentlyClosedTabEntity
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.UrlResolver
 
@@ -66,9 +69,9 @@ fun RecentlyClosedSheet(
                 .padding(horizontal = 14.dp, vertical = 14.dp)
                 .clickable(enabled = false, onClick = {})
                 .testTag("recently_closed_sheet"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 20.dp,
+            shape = RoundedCornerShape(NoiruseRadius.sheetTop),
+            tier = GlassTier.SHEET,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
                 Row(
@@ -110,32 +113,12 @@ fun RecentlyClosedSheet(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 if (entries.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(36.dp),
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(R.string.recently_closed_empty),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.recently_closed_empty_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                    NoiruseEmptyState(
+                        icon = Icons.Rounded.History,
+                        title = stringResource(R.string.recently_closed_empty),
+                        subtitle = stringResource(R.string.recently_closed_empty_body),
+                        accentBrush = NoiruseGradients.badgeIndigo,
+                    )
                 } else {
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(8.dp),

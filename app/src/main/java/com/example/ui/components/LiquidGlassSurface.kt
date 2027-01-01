@@ -47,7 +47,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.LocalNoiruseReduceMotion
+import com.example.ui.theme.NoiruseBlur
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
 import com.example.ui.theme.NoiruseMotion
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
@@ -112,13 +117,19 @@ half4 main(float2 fragCoord) {
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(28.dp),
+    shape: Shape = NoiruseRadius.Menu,
     strong: Boolean = false,
     tier: GlassTier = if (strong) GlassTier.SHEET else GlassTier.BAR,
-    elevation: Dp = 14.dp,
+    elevation: Dp = when (tier) {
+        GlassTier.BAR -> NoiruseElevation.bar
+        GlassTier.CARD -> NoiruseElevation.card
+        GlassTier.MENU -> NoiruseElevation.menu
+        GlassTier.SHEET -> NoiruseElevation.sheet
+    },
     fillOverride: Color? = null,
     pageTintColor: Color? = null,
     borderHighlightColor: Color? = null,
+    contourGlow: Boolean = false,
     hazeStateOverride: HazeState? = null,
     highlightShift: Float = 0f,
     contentAlignment: Alignment = Alignment.TopStart,
@@ -172,13 +183,16 @@ fun LiquidGlassSurface(
         }
     }
 
+    val isFrostedTier = tier == GlassTier.SHEET || tier == GlassTier.CARD
     val blurModifier = if (useRealBlur && activeHazeState != null) {
-        val blurStyle = remember(intensity, tier) {
+        val blurStyle = remember(intensity, isFrostedTier) {
+            val targetSat = if (isFrostedTier) NoiruseBlur.frostedSaturation else NoiruseBlur.liquidSaturation
+            val targetRadius = if (isFrostedTier) NoiruseBlur.frostedRadius else NoiruseBlur.liquidRadius
             val satFilter = ColorFilter.colorMatrix(
-                ColorMatrix().apply { setToSaturation(1.24f) },
+                ColorMatrix().apply { setToSaturation(targetSat) },
             )
             HazeBlurStyle {
-                blurRadius(if (tier == GlassTier.MENU || tier == GlassTier.SHEET) 28.dp else 24.dp)
+                blurRadius(targetRadius)
                 colorEffects(
                     listOf(
                         HazeColorEffect.colorFilter(satFilter),
@@ -195,24 +209,24 @@ fun LiquidGlassSurface(
     }
 
     val contrastBoost = if (config.increaseContrast) 1.35f else 1f
-    val topRim = (if (tintIsDark) Color(0x8FFFFFFF) else Color(0xFAFFFFFF)).let {
+    val topRim = (if (tintIsDark) Color(0x9CFFFFFF) else Color(0xFCFFFFFF)).let {
         it.copy(alpha = (it.alpha * contrastBoost).coerceAtMost(1f))
     }
-    val midRim = if (tintIsDark) Color(0x26FFFFFF) else Color(0x52FFFFFF)
-    val bottomRim = if (tintIsDark) Color(0x32FFFFFF) else Color(0x340F1522)
-    val outerHairline = if (tintIsDark) Color(0x66000000) else Color(0x260F1522)
+    val midRim = if (tintIsDark) Color(0x2BFFFFFF) else Color(0x5EFFFFFF)
+    val bottomRim = if (tintIsDark) Color(0x38FFFFFF) else Color(0x360F1522)
+    val outerHairline = if (tintIsDark) Color(0x6E000000) else Color(0x240F1522)
 
-    val rimBrush = remember(borderHighlightColor, topRim, midRim, bottomRim) {
-        if (borderHighlightColor != null) {
-            Brush.linearGradient(
+    val rimBrush = remember(borderHighlightColor, contourGlow, tintIsDark, topRim, midRim, bottomRim) {
+        when {
+            borderHighlightColor != null -> Brush.linearGradient(
                 colors = listOf(
-                    borderHighlightColor.copy(alpha = 0.92f),
-                    borderHighlightColor.copy(alpha = 0.42f),
-                    borderHighlightColor.copy(alpha = 0.68f),
+                    borderHighlightColor.copy(alpha = 0.94f),
+                    borderHighlightColor.copy(alpha = 0.44f),
+                    borderHighlightColor.copy(alpha = 0.72f),
                 ),
             )
-        } else {
-            Brush.linearGradient(
+            contourGlow -> NoiruseGradients.contourGlow(isDark = tintIsDark)
+            else -> Brush.linearGradient(
                 colors = listOf(topRim, midRim, bottomRim),
             )
         }
@@ -261,7 +275,11 @@ fun LiquidGlassSurface(
             }
             .border(width = 0.65.dp, color = outerHairline, shape = shape)
             .border(
-                width = if (config.increaseContrast) 1.25.dp else 0.9.dp,
+                width = when {
+                    config.increaseContrast -> 1.3.dp
+                    contourGlow -> 1.15.dp
+                    else -> 0.85.dp
+                },
                 brush = rimBrush,
                 shape = shape,
             ),
@@ -275,17 +293,19 @@ fun LiquidGlassSurface(
  */
 fun Modifier.liquidPress(
     interactionSource: MutableInteractionSource,
-    pressedScale: Float = 0.92f,
+    pressedScale: Float = NoiruseMotion.PRESS_SCALE,
 ): Modifier = composed {
+    val reduceMotion = LocalNoiruseReduceMotion.current
     val pressed by interactionSource.collectIsPressedAsState()
+    val scaleSpec = NoiruseMotion.adaptive<Float>(reduceMotion, NoiruseMotion.pressSpring<Float>())
     val scale by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = NoiruseMotion.pressSpring(),
+        targetValue = if (pressed && !reduceMotion) pressedScale else 1f,
+        animationSpec = scaleSpec,
         label = "liquidPressScale",
     )
     val glowAlpha by animateFloatAsState(
-        targetValue = if (pressed) 0.16f else 0f,
-        animationSpec = NoiruseMotion.pressSpring(),
+        targetValue = if (pressed) 0.14f else 0f,
+        animationSpec = scaleSpec,
         label = "liquidPressGlow",
     )
     this
@@ -374,11 +394,11 @@ fun DraggableGlassSheetScrim(
 fun SheetGrabHandle(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .width(38.dp)
-            .height(4.dp)
-            .clip(RoundedCornerShape(50))
+            .width(40.dp)
+            .height(4.5.dp)
+            .clip(NoiruseRadius.Pill)
             .background(
-                androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
             ),
     )
 }

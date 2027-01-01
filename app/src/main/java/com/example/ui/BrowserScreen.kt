@@ -115,6 +115,7 @@ import com.example.ui.components.ProfilesSheet
 import com.example.ui.components.QuickPageMenuPanel
 import com.example.ui.components.ReaderOverlay
 import com.example.ui.components.RecentlyClosedSheet
+import com.example.ui.components.LiveDownloadCapsule
 import com.example.ui.components.ReportIssueDialog
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.SitePermissionPromptDialog
@@ -133,6 +134,7 @@ import com.example.data.ThemeMode
 import com.example.ui.theme.NoiruseMotion
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.PrivateLockHelper
+import com.example.util.SegmentedDownloadEngine
 import com.example.util.ShareHelper
 import com.example.util.UrlResolver
 import kotlinx.coroutines.launch
@@ -518,6 +520,28 @@ fun BrowserScreen(
                 isOnline = uiState.isOnline,
                 isSlowPage = uiState.isSlowPage,
                 onDismissSlowPage = viewModel::dismissSlowPageBanner,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+
+        // ColorOS-17-style Live Download Capsule when one or more downloads are actively running
+        val runningDownloads = remember(uiState.downloadLiveProgress) {
+            uiState.downloadLiveProgress.values.filter {
+                it.status == SegmentedDownloadEngine.STATUS_RUNNING
+            }
+        }
+        if (
+            runningDownloads.isNotEmpty() &&
+            !uiState.isDownloadsSheetOpen &&
+            !uiState.isTabGridOpen &&
+            !isPrivateLocked &&
+            !uiState.showGoogleSignInBanner &&
+            uiState.isOnline &&
+            !uiState.isSlowPage
+        ) {
+            LiveDownloadCapsule(
+                activeDownloads = runningDownloads,
+                onClick = viewModel::openDownloadsSheet,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }

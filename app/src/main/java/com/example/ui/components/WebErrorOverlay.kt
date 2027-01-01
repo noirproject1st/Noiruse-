@@ -36,6 +36,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.browser.WebErrorState
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.UrlResolver
 
@@ -93,29 +96,26 @@ fun WebErrorOverlay(
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .testTag(if (error is WebErrorState.FraudulentSite) "fraud_warning_card" else "web_error_card"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 16.dp,
-            borderHighlightColor = if (isSecurityBlock) glass.dangerTint.copy(alpha = 0.55f) else null,
+            shape = NoiruseRadius.Menu,
+            tier = GlassTier.SHEET,
+            contourGlow = !isSecurityBlock,
+            elevation = NoiruseElevation.sheet,
+            borderHighlightColor = if (isSecurityBlock) glass.dangerTint.copy(alpha = 0.65f) else null,
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 28.dp, vertical = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(tint.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = tint,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
+                NoiruseIconBadge(
+                    icon = icon,
+                    brush = when {
+                        isSecurityBlock -> NoiruseGradients.badgePink
+                        error is WebErrorState.Offline -> NoiruseGradients.badgeAmber
+                        else -> NoiruseGradients.badgeBlue
+                    },
+                    size = 64.dp,
+                    iconSize = 30.dp,
+                )
 
                 Spacer(modifier = Modifier.height(18.dp))
 

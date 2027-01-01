@@ -672,9 +672,9 @@ fun FullPageMenuSheet(
             contentAlignment = Alignment.BottomCenter,
         ) {
             LiquidGlassSurface(
-                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                shape = com.example.ui.theme.NoiruseRadius.Sheet,
                 tier = GlassTier.SHEET,
-                elevation = 24.dp,
+                elevation = com.example.ui.theme.NoiruseElevation.sheet,
                 modifier = Modifier
                     .widthIn(max = 580.dp)
                     .fillMaxWidth()

@@ -100,7 +100,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.browser.BrowserUiState
+import com.example.ui.theme.LocalNoiruseReduceMotion
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
 import com.example.ui.theme.NoiruseMotion
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.UrlResolver
 import kotlinx.coroutines.launch
@@ -285,7 +289,9 @@ private fun SingleFloatingLiquidRow(
 ) {
     val contentColor = glassContentColor(pageTintColor)
     val mutedColor = glassMutedContentColor(pageTintColor)
-    val progressBlue = Color(0xFF0A84FF)
+    val reduceMotion = LocalNoiruseReduceMotion.current
+    val glass = NoiruseThemeTokens.glass
+    val progressBrush = if (glass.isDark) NoiruseGradients.progressBarDark else NoiruseGradients.progressBar
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -548,23 +554,23 @@ private fun SingleFloatingLiquidRow(
                     }
                 }
 
-                // Thin blue progress line while loading
+                // Vivid blue -> violet -> pink gradient progress line while loading
                 if (isLoading) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(horizontal = 18.dp)
+                            .padding(horizontal = 20.dp)
                             .fillMaxWidth()
                             .height(2.5.dp)
-                            .clip(RoundedCornerShape(50))
+                            .clip(NoiruseRadius.Pill)
                             .background(contentColor.copy(alpha = 0.14f)),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(animatedProgress)
                                 .height(2.5.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(progressBlue),
+                                .clip(NoiruseRadius.Pill)
+                                .background(progressBrush),
                         )
                     }
                 }
@@ -744,20 +750,23 @@ private fun CompactDomainPill(
                 )
             }
             if (isLoading) {
+                val glass = NoiruseThemeTokens.glass
+                val progressBrush = if (glass.isDark) NoiruseGradients.progressBarDark else NoiruseGradients.progressBar
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 22.dp, vertical = 4.dp)
                         .fillMaxWidth()
-                        .height(2.dp)
-                        .clip(RoundedCornerShape(50))
+                        .height(2.5.dp)
+                        .clip(NoiruseRadius.Pill)
                         .background(contentColor.copy(alpha = 0.14f)),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(animatedProgress)
-                            .height(2.dp)
-                            .background(Color(0xFF0A84FF)),
+                            .height(2.5.dp)
+                            .clip(NoiruseRadius.Pill)
+                            .background(progressBrush),
                     )
                 }
             }
@@ -809,9 +818,10 @@ private fun EditingAddressBar(
         if (trimmed.isNotEmpty() || showPasteHint) {
             LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
+                shape = NoiruseRadius.Menu,
                 tier = GlassTier.MENU,
-                elevation = 18.dp,
+                elevation = NoiruseElevation.menu,
+                contourGlow = true,
             ) {
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
                     if (trimmed.isNotEmpty()) {

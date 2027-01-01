@@ -174,10 +174,11 @@ fun TabGridOverlay(
                 ) {
                     if (isPrivateMode) {
                         LiquidGlassSurface(
-                            shape = RoundedCornerShape(50),
-                            strong = true,
+                            shape = com.example.ui.theme.NoiruseRadius.Pill,
+                            tier = GlassTier.MENU,
+                            contourGlow = true,
                             elevation = 8.dp,
-                            borderHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                            borderHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -208,8 +209,8 @@ fun TabGridOverlay(
                         }
                     } else {
                         LiquidGlassSurface(
-                            shape = RoundedCornerShape(50),
-                            strong = true,
+                            shape = com.example.ui.theme.NoiruseRadius.Pill,
+                            tier = GlassTier.MENU,
                             elevation = 8.dp,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
@@ -307,8 +308,8 @@ fun TabGridOverlay(
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     LiquidGlassSurface(
-                        shape = RoundedCornerShape(50),
-                        strong = true,
+                        shape = com.example.ui.theme.NoiruseRadius.Pill,
+                        tier = GlassTier.MENU,
                         elevation = 6.dp,
                     ) {
                         Row(
@@ -475,8 +476,8 @@ fun TabGridOverlay(
                         .widthIn(max = 520.dp)
                         .fillMaxWidth()
                         .height(54.dp),
-                    shape = RoundedCornerShape(27.dp),
-                    strong = true,
+                    shape = com.example.ui.theme.NoiruseRadius.Pill,
+                    tier = GlassTier.BAR,
                     elevation = 16.dp,
                 ) {
                     Row(
@@ -603,12 +604,13 @@ private fun PinnedTabsStrip(
 
                 Box {
                     LiquidGlassSurface(
-                        shape = RoundedCornerShape(18.dp),
-                        strong = true,
+                        shape = com.example.ui.theme.NoiruseRadius.Tile,
+                        tier = GlassTier.MENU,
+                        contourGlow = isActive,
                         elevation = if (isActive) 12.dp else 6.dp,
                         borderHighlightColor = if (isActive) MaterialTheme.colorScheme.primary else null,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(com.example.ui.theme.NoiruseRadius.Tile)
                             .clickable { onSelectTab(tab.id) }
                             .testTag("pinned_tab_${tab.id}"),
                     ) {
@@ -767,10 +769,11 @@ private fun TabPreviewCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.76f)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(com.example.ui.theme.NoiruseRadius.Card)
                 .clickable(role = Role.Button, onClick = onClick),
-            shape = RoundedCornerShape(22.dp),
-            strong = true,
+            shape = com.example.ui.theme.NoiruseRadius.Card,
+            tier = GlassTier.SHEET,
+            contourGlow = isActive,
             elevation = if (isActive) 16.dp else 8.dp,
             borderHighlightColor = if (isActive) MaterialTheme.colorScheme.primary else null,
         ) {

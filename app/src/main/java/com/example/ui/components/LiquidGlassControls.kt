@@ -11,7 +11,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -19,7 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +36,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -48,12 +51,19 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.LocalNoiruseReduceMotion
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
 import com.example.ui.theme.NoiruseMotion
+import com.example.ui.theme.NoiruseRadius
+import com.example.ui.theme.NoiruseSpacing
 import com.example.ui.theme.NoiruseThemeTokens
 
 /**
- * iOS-27 Liquid Glass spring toggle switch with glowing specular thumb.
+ * Liquid Glass spring toggle switch with vivid gradient track and glowing specular thumb.
  * Maintains a full 48dp interactive touch target height.
  */
 @Composable
@@ -65,34 +75,35 @@ fun NoiruseGlassSwitch(
     contentDescription: String? = null,
 ) {
     val glass = NoiruseThemeTokens.glass
+    val reduceMotion = LocalNoiruseReduceMotion.current
     val haptics = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
 
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) {
-            Color(0xFF0A84FF)
-        } else if (glass.isDark) {
-            Color(0x38FFFFFF)
-        } else {
-            Color(0x28101828)
-        },
-        animationSpec = NoiruseMotion.sharedSpring(),
+    val activeBrush = if (glass.isDark) NoiruseGradients.accentDark else NoiruseGradients.accent
+    val inactiveFill by animateColorAsState(
+        targetValue = if (glass.isDark) Color(0x38FFFFFF) else Color(0x28101828),
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring()),
         label = "glassSwitchTrack",
+    )
+    val activeAlpha by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring()),
+        label = "glassSwitchActiveAlpha",
     )
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 22.dp else 2.dp,
-        animationSpec = NoiruseMotion.sharedSpring(),
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring()),
         label = "glassSwitchThumb",
     )
     val thumbScale by animateFloatAsState(
         targetValue = if (checked) 1.03f else 0.98f,
-        animationSpec = NoiruseMotion.pressSpring(),
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.pressSpring()),
         label = "glassSwitchThumbScale",
     )
 
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(NoiruseSpacing.minTouchTarget)
             .width(58.dp)
             .semantics {
                 toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
@@ -114,20 +125,29 @@ fun NoiruseGlassSwitch(
             modifier = Modifier
                 .width(54.dp)
                 .height(32.dp)
-                .clip(RoundedCornerShape(50))
-                .background(trackColor)
+                .clip(NoiruseRadius.Pill)
+                .background(inactiveFill)
                 .border(
                     width = 0.75.dp,
                     brush = Brush.linearGradient(
                         listOf(
-                            Color.White.copy(alpha = if (checked) 0.55f else 0.35f),
-                            Color.White.copy(alpha = 0.12f),
+                            Color.White.copy(alpha = if (checked) 0.62f else 0.35f),
+                            Color.White.copy(alpha = 0.14f),
                         ),
                     ),
-                    shape = RoundedCornerShape(50),
+                    shape = NoiruseRadius.Pill,
                 ),
             contentAlignment = Alignment.CenterStart,
         ) {
+            // Vivid gradient overlay fading in smoothly when checked
+            if (activeAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = activeAlpha * if (enabled) 1f else 0.45f }
+                        .background(activeBrush),
+                )
+            }
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
@@ -136,24 +156,26 @@ fun NoiruseGlassSwitch(
                         scaleX = thumbScale
                         scaleY = thumbScale
                     }
-                    .shadow(6.dp, CircleShape, ambientColor = Color(0x55000000), spotColor = Color(0x55000000))
+                    .shadow(
+                        NoiruseElevation.chip,
+                        CircleShape,
+                        ambientColor = Color(0x55000000),
+                        spotColor = Color(0x55000000),
+                    )
                     .clip(CircleShape)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFFFFFFFF),
-                                Color(0xFFEAF0FA),
-                            ),
+                            colors = listOf(Color(0xFFFFFFFF), Color(0xFFEAF0FA)),
                         ),
                     )
-                    .border(0.6.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+                    .border(0.6.dp, Color.White.copy(alpha = 0.92f), CircleShape),
             )
         }
     }
 }
 
 /**
- * iOS-27 Liquid Glass slider with glossy pill thumb and translucent track.
+ * Liquid Glass slider with vivid blue→violet→pink gradient fill and glossy pill thumb.
  */
 @Composable
 fun NoiruseGlassSlider(
@@ -170,11 +192,12 @@ fun NoiruseGlassSlider(
     val thumbSizePx = with(density) { thumbSize.toPx() }
     val maxOffsetPx = (trackWidthPx.toFloat() - thumbSizePx).coerceAtLeast(0f)
     val thumbOffsetDp = with(density) { (maxOffsetPx * clamped).toDp() }
+    val fillBrush = if (glass.isDark) NoiruseGradients.progressBarDark else NoiruseGradients.progressBar
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(NoiruseSpacing.minTouchTarget)
             .onSizeChanged { trackWidthPx = it.width }
             .semantics(mergeDescendants = true) {
                 progressBarRangeInfo = ProgressBarRangeInfo(clamped, 0f..1f)
@@ -215,22 +238,18 @@ fun NoiruseGlassSlider(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
-                .clip(RoundedCornerShape(50))
-                .background(if (glass.isDark) Color(0x30FFFFFF) else Color(0x20101828))
-                .border(0.5.dp, Color.White.copy(alpha = if (glass.isDark) 0.18f else 0.45f), RoundedCornerShape(50)),
+                .clip(NoiruseRadius.Pill)
+                .background(if (glass.isDark) Color(0x32FFFFFF) else Color(0x22101828))
+                .border(0.5.dp, Color.White.copy(alpha = if (glass.isDark) 0.22f else 0.50f), NoiruseRadius.Pill),
         )
 
-        // Active azure fill
+        // Active vivid gradient fill
         Box(
             modifier = Modifier
                 .fillMaxWidth(clamped.coerceAtLeast(0.02f))
                 .height(8.dp)
-                .clip(RoundedCornerShape(50))
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(Color(0xFF0A84FF), Color(0xFF5AC8FA)),
-                    ),
-                ),
+                .clip(NoiruseRadius.Pill)
+                .background(fillBrush),
         )
 
         // Glossy glass thumb
@@ -245,13 +264,13 @@ fun NoiruseGlassSlider(
                         colors = listOf(Color.White, Color(0xFFE7EFFA)),
                     ),
                 )
-                .border(0.8.dp, Color.White, CircleShape),
+                .border(0.85.dp, Color.White, CircleShape),
         )
     }
 }
 
 /**
- * iOS-27 Liquid Glass pill selection chip replacing stock Material FilterChip.
+ * Liquid Glass pill selection chip with vivid gradient fill when selected.
  */
 @Composable
 fun NoiruseGlassChip(
@@ -261,53 +280,61 @@ fun NoiruseGlassChip(
     modifier: Modifier = Modifier,
 ) {
     val glass = NoiruseThemeTokens.glass
+    val reduceMotion = LocalNoiruseReduceMotion.current
     val interaction = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(
-        targetValue = if (selected) {
-            Color(0xFF0A84FF)
-        } else if (glass.isDark) {
-            Color(0x24FFFFFF)
-        } else {
-            Color(0x160F1522)
-        },
-        animationSpec = NoiruseMotion.sharedSpring(),
+    val selectedBrush = if (glass.isDark) NoiruseGradients.badgeBlue else NoiruseGradients.badgeBlue
+    val baseBg by animateColorAsState(
+        targetValue = if (glass.isDark) Color(0x26FFFFFF) else Color(0x180F1522),
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring()),
         label = "glassChipBg",
+    )
+    val selectedAlpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring()),
+        label = "glassChipSelectedAlpha",
     )
     val fg by animateColorAsState(
         targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-        animationSpec = NoiruseMotion.sharedSpring(),
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring()),
         label = "glassChipFg",
     )
     val rim = if (selected) {
-        Brush.linearGradient(listOf(Color(0xB3FFFFFF), Color(0x33FFFFFF)))
+        Brush.linearGradient(listOf(Color(0xC2FFFFFF), Color(0x40FFFFFF)))
     } else {
-        Brush.linearGradient(listOf(glass.glassBorderTop.copy(alpha = 0.6f), glass.glassBorderBottom))
+        Brush.linearGradient(listOf(glass.glassBorderTop.copy(alpha = 0.65f), glass.glassBorderBottom))
     }
 
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(NoiruseSpacing.minTouchTarget)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .liquidPress(interaction, pressedScale = 0.94f),
+            .liquidPress(interaction, pressedScale = NoiruseMotion.PRESS_SCALE),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .height(36.dp)
-                .clip(RoundedCornerShape(50))
-                .background(bg)
-                .border(0.75.dp, rim, RoundedCornerShape(50))
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+                .clip(NoiruseRadius.Pill)
+                .background(baseBg)
+                .border(0.75.dp, rim, NoiruseRadius.Pill),
+            contentAlignment = Alignment.Center,
         ) {
+            if (selectedAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = selectedAlpha }
+                        .background(selectedBrush),
+                )
+            }
             Text(
                 text = label,
+                modifier = Modifier.padding(horizontal = NoiruseSpacing.md),
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 ),
@@ -319,7 +346,7 @@ fun NoiruseGlassChip(
 }
 
 /**
- * iOS-27 Liquid Glass pill button for primary/secondary dialog and banner actions.
+ * Liquid Glass pill button with vivid brand gradient for primary actions.
  */
 @Composable
 fun NoiruseGlassPillButton(
@@ -331,9 +358,9 @@ fun NoiruseGlassPillButton(
 ) {
     val glass = NoiruseThemeTokens.glass
     val interaction = remember { MutableInteractionSource() }
-    val bg = when {
+    val primaryBrush = if (glass.isDark) NoiruseGradients.badgeBlue else NoiruseGradients.badgeBlue
+    val secondaryBg = when {
         !enabled -> if (glass.isDark) Color(0x1EFFFFFF) else Color(0x140F1522)
-        primary -> Color(0xFF0A84FF)
         glass.isDark -> Color(0x28FFFFFF)
         else -> Color(0x180F1522)
     }
@@ -344,7 +371,7 @@ fun NoiruseGlassPillButton(
     }
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(NoiruseSpacing.minTouchTarget)
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
@@ -352,18 +379,24 @@ fun NoiruseGlassPillButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .liquidPress(interaction, pressedScale = 0.94f),
+            .liquidPress(interaction, pressedScale = NoiruseMotion.PRESS_SCALE),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .height(38.dp)
-                .clip(RoundedCornerShape(50))
-                .background(bg)
+                .clip(NoiruseRadius.Pill)
+                .then(
+                    if (primary && enabled) {
+                        Modifier.background(primaryBrush)
+                    } else {
+                        Modifier.background(secondaryBg)
+                    },
+                )
                 .border(
                     width = 0.75.dp,
-                    color = if (primary) Color.White.copy(alpha = 0.45f) else glass.glassBorderTop.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(50),
+                    color = if (primary && enabled) Color.White.copy(alpha = 0.50f) else glass.glassBorderTop.copy(alpha = 0.55f),
+                    shape = NoiruseRadius.Pill,
                 )
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
@@ -375,5 +408,93 @@ fun NoiruseGlassPillButton(
                 maxLines = 1,
             )
         }
+    }
+}
+
+/**
+ * Small rounded vivid gradient icon badge (iOS Settings / ColorOS fluid style).
+ */
+@Composable
+fun NoiruseIconBadge(
+    icon: ImageVector,
+    brush: Brush,
+    modifier: Modifier = Modifier,
+    size: Dp = 32.dp,
+    iconSize: Dp = 18.dp,
+    contentDescription: String? = null,
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(NoiruseRadius.Badge)
+            .background(brush)
+            .border(0.6.dp, Color.White.copy(alpha = 0.42f), NoiruseRadius.Badge),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/**
+ * Unified centered empty state with vivid rounded icon halo and clear guidance text.
+ */
+@Composable
+fun NoiruseEmptyState(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    accentBrush: Brush = NoiruseGradients.accent,
+) {
+    val glass = NoiruseThemeTokens.glass
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = NoiruseSpacing.lg, vertical = NoiruseSpacing.xxl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(NoiruseRadius.Tile)
+                .background(if (glass.isDark) Color(0x1EFFFFFF) else Color(0x140F1522))
+                .border(0.8.dp, glass.glassBorderTop.copy(alpha = 0.55f), NoiruseRadius.Tile),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(NoiruseRadius.concentricShape(NoiruseRadius.tile, 10.dp))
+                    .background(accentBrush),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(NoiruseSpacing.md))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(NoiruseSpacing.xs))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }

@@ -26,12 +26,12 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.PrivacyRepository
 import com.example.data.SitePermissionEntity
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 
 @Composable
@@ -78,9 +81,9 @@ fun SitePermissionsSheet(
                 .padding(horizontal = 12.dp, vertical = 12.dp)
                 .clickable(enabled = false, onClick = {})
                 .testTag("site_permissions_sheet"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 22.dp,
+            shape = RoundedCornerShape(NoiruseRadius.sheetTop),
+            tier = GlassTier.SHEET,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(
                 modifier = Modifier
@@ -96,11 +99,11 @@ fun SitePermissionsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
+                        NoiruseIconBadge(
+                            icon = Icons.Rounded.Tune,
+                            brush = NoiruseGradients.badgeTeal,
+                            size = 34.dp,
+                            iconSize = 18.dp,
                         )
                         Text(
                             text = stringResource(R.string.site_permissions_title),
@@ -192,7 +195,7 @@ fun SitePermissionsSheet(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
-                            Switch(
+                            NoiruseGlassSwitch(
                                 checked = currentRule.popupsAllowed,
                                 onCheckedChange = { allowed ->
                                     onUpdateRule(normalizedCurrent, null, null, null, allowed, null)
@@ -213,7 +216,7 @@ fun SitePermissionsSheet(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
-                            Switch(
+                            NoiruseGlassSwitch(
                                 checked = currentRule.contentBlockerAllowed,
                                 onCheckedChange = { allowed ->
                                     onUpdateRule(normalizedCurrent, null, null, null, null, allowed)
@@ -314,9 +317,13 @@ private fun PermissionTriStateRow(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary else glass.glassFillStrong,
+                        .clip(NoiruseRadius.Pill)
+                        .then(
+                            if (selected) {
+                                Modifier.background(NoiruseGradients.badgeBlue)
+                            } else {
+                                Modifier.background(glass.glassFillInput)
+                            },
                         )
                         .clickable { onSelect(code) }
                         .testTag("${tagPrefix}_$code"),
@@ -325,11 +332,7 @@ private fun PermissionTriStateRow(
                     Text(
                         text = text,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                     )
                 }

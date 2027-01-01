@@ -54,6 +54,10 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.TabEntity
 import com.example.data.TabGroupEntity
+import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 
 @Composable
@@ -88,9 +92,9 @@ fun TabGroupsSheet(
                 .padding(horizontal = 14.dp, vertical = 14.dp)
                 .clickable(enabled = false, onClick = {})
                 .testTag("tab_groups_sheet"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 20.dp,
+            shape = RoundedCornerShape(NoiruseRadius.sheetTop),
+            tier = GlassTier.SHEET,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
                 Row(
@@ -309,8 +313,8 @@ fun TabGroupsSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.primary)
+                            .clip(NoiruseRadius.Pill)
+                            .background(NoiruseGradients.badgeBlue)
                             .clickable {
                                 nameInput = ""
                                 isCreating = true
@@ -326,7 +330,7 @@ fun TabGroupsSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                tint = Color.White,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -334,7 +338,7 @@ fun TabGroupsSheet(
                         Text(
                             text = stringResource(R.string.tab_group_new),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = Color.White,
                         )
                     }
                 }

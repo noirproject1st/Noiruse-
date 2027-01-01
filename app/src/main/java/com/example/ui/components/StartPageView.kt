@@ -67,6 +67,10 @@ import com.example.data.BookmarkEntity
 import com.example.data.HistoryEntryEntity
 import com.example.data.StartWallpaper
 import com.example.data.ThemeMode
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
+import com.example.ui.theme.NoiruseSpacing
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.ui.theme.staggeredAppear
 import com.example.util.UrlResolver
@@ -186,17 +190,55 @@ fun StartPageView(
                         ),
                 )
             } else {
-                // Minimal wallpaper still gives soft depth so glass edges stay distinct
+                // Soft vivid multi-color wallpaper gradient so liquid glass glows richly (never flat white)
+                val stops = NoiruseGradients.minimalWallpaperColors(isDark = glass.isDark)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.verticalGradient(
-                                colors = if (glass.isDark) {
-                                    listOf(Color(0xFF0C1220), Color(0xFF141D31), Color(0xFF0B0F1A))
-                                } else {
-                                    listOf(Color(0xFFDDE7F7), Color(0xFFEDF2FA), Color(0xFFD6E2F5))
-                                },
+                            Brush.linearGradient(colors = stops),
+                        ),
+                )
+                // Soft radial color orbs for rich glass refraction underneath
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    (if (glass.isDark) Color(0xFF4F46E5) else Color(0xFF60A5FA)).copy(alpha = if (glass.isDark) 0.28f else 0.24f),
+                                    Color.Transparent,
+                                ),
+                                center = androidx.compose.ui.geometry.Offset(180f, 360f),
+                                radius = 780f,
+                            ),
+                        ),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    (if (glass.isDark) Color(0xFFEC4899) else Color(0xFFF472B6)).copy(alpha = if (glass.isDark) 0.22f else 0.18f),
+                                    Color.Transparent,
+                                ),
+                                center = androidx.compose.ui.geometry.Offset(900f, 1180f),
+                                radius = 720f,
+                            ),
+                        ),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    (if (glass.isDark) Color(0xFF14B8A6) else Color(0xFF2DD4BF)).copy(alpha = if (glass.isDark) 0.20f else 0.18f),
+                                    Color.Transparent,
+                                ),
+                                center = androidx.compose.ui.geometry.Offset(260f, 1780f),
+                                radius = 680f,
                             ),
                         ),
                 )
@@ -258,10 +300,10 @@ fun StartPageView(
                 if (isPrivateMode) {
                     item(key = "private_mode_notice") {
                         LiquidGlassSurface(
-                            shape = RoundedCornerShape(24.dp),
-                            strong = true,
-                            elevation = 10.dp,
-                            borderHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                            shape = NoiruseRadius.Card,
+                            tier = GlassTier.CARD,
+                            contourGlow = true,
+                            elevation = NoiruseElevation.card,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 600.dp)
@@ -315,8 +357,9 @@ fun StartPageView(
                             val chunked = remember(favorites) { favorites.chunked(4) }
                             if (favorites.isEmpty()) {
                                 LiquidGlassSurface(
-                                    shape = RoundedCornerShape(24.dp),
-                                    elevation = 10.dp,
+                                    shape = NoiruseRadius.Card,
+                                    tier = GlassTier.CARD,
+                                    elevation = NoiruseElevation.card,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Row(
@@ -412,8 +455,9 @@ fun StartPageView(
                                 color = headingColor,
                             )
                             LiquidGlassSurface(
-                                shape = RoundedCornerShape(24.dp),
-                                elevation = 10.dp,
+                                shape = NoiruseRadius.Card,
+                                tier = GlassTier.CARD,
+                                elevation = NoiruseElevation.card,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -449,18 +493,22 @@ fun StartPageView(
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(badgeColor.copy(alpha = 0.24f)),
+                                                    .size(38.dp)
+                                                    .clip(NoiruseRadius.Badge)
+                                                    .background(
+                                                        Brush.linearGradient(
+                                                            colors = listOf(badgeColor, badgeColor.copy(alpha = 0.72f)),
+                                                        ),
+                                                    ),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Text(
                                                     text = monogram,
                                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = badgeColor,
+                                                    color = Color.White,
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Spacer(modifier = Modifier.width(NoiruseSpacing.sm))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = entry.title.ifBlank { host },
@@ -510,12 +558,14 @@ fun StartPageView(
                             color = headingColor,
                         )
                         LiquidGlassSurface(
-                            shape = RoundedCornerShape(24.dp),
-                            elevation = 10.dp,
+                            shape = NoiruseRadius.Card,
+                            tier = GlassTier.CARD,
+                            contourGlow = true,
+                            elevation = NoiruseElevation.card,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .liquidPress(privacyInteraction, pressedScale = 0.97f)
-                                .clip(RoundedCornerShape(24.dp))
+                                .clip(NoiruseRadius.Card)
                                 .clickable(
                                     interactionSource = privacyInteraction,
                                     indication = null,
@@ -530,24 +580,17 @@ fun StartPageView(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                                    .padding(horizontal = NoiruseSpacing.md, vertical = NoiruseSpacing.md),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Shield,
-                                        contentDescription = stringResource(R.string.start_privacy_card_title),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
+                                NoiruseIconBadge(
+                                    icon = Icons.Rounded.Shield,
+                                    brush = NoiruseGradients.badgeTeal,
+                                    size = 42.dp,
+                                    iconSize = 22.dp,
+                                    contentDescription = stringResource(R.string.start_privacy_card_title),
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = when (totalTrackersBlocked) {
@@ -683,14 +726,22 @@ private fun FavoriteTile(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             LiquidGlassSurface(
-                shape = RoundedCornerShape(18.dp),
-                elevation = 8.dp,
-                modifier = Modifier.size(60.dp),
+                shape = NoiruseRadius.Tile,
+                tier = GlassTier.CARD,
+                elevation = NoiruseElevation.chip,
+                modifier = Modifier.size(62.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(badgeColor.copy(alpha = 0.16f)),
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    badgeColor.copy(alpha = 0.30f),
+                                    badgeColor.copy(alpha = 0.14f),
+                                ),
+                            ),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -772,11 +823,11 @@ private fun AddFavoriteTile(
 private fun monogramColor(seed: String): Color {
     val palette = listOf(
         Color(0xFF0A84FF),
-        Color(0xFF30D158),
-        Color(0xFFFF9F0A),
-        Color(0xFFBF5AF2),
-        Color(0xFFFF375F),
-        Color(0xFF64D2FF),
+        Color(0xFF8B5CF6),
+        Color(0xFFEC4899),
+        Color(0xFF0D9488),
+        Color(0xFF4F46E5),
+        Color(0xFFF59E0B),
     )
     return palette[abs(seed.hashCode()) % palette.size]
 }

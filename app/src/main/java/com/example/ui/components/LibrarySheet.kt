@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +67,10 @@ import com.example.data.BookmarkEntity
 import com.example.data.HistoryEntryEntity
 import com.example.data.OfflinePageEntity
 import com.example.data.ReadingListEntity
+import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.UrlResolver
 import java.util.Calendar
@@ -118,9 +121,9 @@ fun LibrarySheet(
                 .padding(horizontal = 12.dp, vertical = 10.dp)
                 .clickable(enabled = false, onClick = {})
                 .testTag("library_sheet"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 22.dp,
+            shape = RoundedCornerShape(NoiruseRadius.sheetTop),
+            tier = GlassTier.SHEET,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
                 // Header
@@ -306,8 +309,8 @@ private fun LibrarySegmentedTabs(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(glass.glassFillInput.copy(alpha = 0.7f))
+            .clip(NoiruseRadius.Tile)
+            .background(glass.glassFillInput.copy(alpha = 0.72f))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -317,8 +320,14 @@ private fun LibrarySegmentedTabs(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) MaterialTheme.colorScheme.primary else glass.glassFillInput.copy(alpha = 0f))
+                    .clip(NoiruseRadius.concentricShape(NoiruseRadius.tile, 4.dp))
+                    .then(
+                        if (selected) {
+                            Modifier.background(NoiruseGradients.badgeBlue)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .clickable { onSelectTab(tab) }
                     .testTag("library_tab_${tab.name.lowercase()}"),
                 contentAlignment = Alignment.Center,
@@ -327,7 +336,7 @@ private fun LibrarySegmentedTabs(
                     Icon(
                         imageVector = icon,
                         contentDescription = label,
-                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -335,7 +344,7 @@ private fun LibrarySegmentedTabs(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -488,16 +497,16 @@ private fun ReadingListTabContent(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
+            NoiruseGlassChip(
+                label = stringResource(R.string.reading_list_filter_all),
                 selected = !unreadOnly,
                 onClick = { onToggleFilter(false) },
-                label = { Text(stringResource(R.string.reading_list_filter_all)) },
                 modifier = Modifier.testTag("reading_filter_all"),
             )
-            FilterChip(
+            NoiruseGlassChip(
+                label = stringResource(R.string.reading_list_filter_unread),
                 selected = unreadOnly,
                 onClick = { onToggleFilter(true) },
-                label = { Text(stringResource(R.string.reading_list_filter_unread)) },
                 modifier = Modifier.testTag("reading_filter_unread"),
             )
         }
@@ -769,35 +778,11 @@ private fun LibraryEmptyState(
     title: String,
     body: String,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 40.dp, horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(38.dp),
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        if (body.isNotBlank()) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+    NoiruseEmptyState(
+        icon = icon,
+        title = title,
+        subtitle = body,
+    )
 }
 
 @Composable

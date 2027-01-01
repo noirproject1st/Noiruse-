@@ -51,6 +51,10 @@ import com.example.data.BrowserGeneralSettings
 import com.example.data.BrowserPreferences
 import com.example.data.SearchEngine
 import com.example.data.ThemeMode
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
+import com.example.ui.theme.NoiruseSpacing
 import com.example.ui.theme.NoiruseThemeTokens
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -99,9 +103,9 @@ fun SettingsSheet(
                     onClick = {},
                 )
                 .testTag("settings_sheet"),
-            shape = RoundedCornerShape(32.dp),
+            shape = RoundedCornerShape(NoiruseRadius.sheetTop),
             tier = GlassTier.SHEET,
-            elevation = 24.dp,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 SheetGrabHandle(
@@ -137,19 +141,19 @@ fun SettingsSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(glass.glassFillInput, RoundedCornerShape(20.dp))
-                                .padding(14.dp),
+                                .background(glass.glassFillInput, NoiruseRadius.Card)
+                                .padding(NoiruseSpacing.sm + 2.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
+                                NoiruseIconBadge(
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    brush = if (glass.isDark) NoiruseGradients.accentDark else NoiruseGradients.accent,
+                                    size = 28.dp,
+                                    iconSize = 15.dp,
                                 )
                                 Text(
                                     text = stringResource(R.string.settings_liquid_glass_title),
@@ -162,8 +166,8 @@ fun SettingsSheet(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(78.dp)
-                                    .clip(RoundedCornerShape(18.dp)),
+                                    .height(82.dp)
+                                    .clip(NoiruseRadius.concentricShape(NoiruseRadius.card, 8.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Box(
@@ -174,9 +178,9 @@ fun SettingsSheet(
                                             Brush.linearGradient(
                                                 colors = listOf(
                                                     Color(0xFF0A84FF),
-                                                    Color(0xFFBF5AF2),
-                                                    Color(0xFFFF375F),
-                                                    Color(0xFFFF9F0A),
+                                                    Color(0xFF8B5CF6),
+                                                    Color(0xFFEC4899),
+                                                    Color(0xFF14B8A6),
                                                 ),
                                             ),
                                         ),
@@ -286,8 +290,8 @@ fun SettingsSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(glass.glassFillInput, RoundedCornerShape(18.dp))
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .background(glass.glassFillInput, NoiruseRadius.Card)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
@@ -366,11 +370,12 @@ fun SettingsSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(glass.glassFillInput, RoundedCornerShape(18.dp))
-                                .padding(vertical = 4.dp),
+                                .background(glass.glassFillInput, NoiruseRadius.Card)
+                                .padding(vertical = 6.dp),
                         ) {
                             SettingsLinkRow(
                                 icon = Icons.Rounded.Person,
+                                badgeBrush = NoiruseGradients.badgeViolet,
                                 title = stringResource(R.string.profiles_title),
                                 subtitle = activeProfileName,
                                 tag = "settings_link_profiles",
@@ -378,6 +383,7 @@ fun SettingsSheet(
                             )
                             SettingsLinkRow(
                                 icon = Icons.Rounded.Key,
+                                badgeBrush = NoiruseGradients.badgeAmber,
                                 title = stringResource(R.string.autofill_title),
                                 subtitle = stringResource(R.string.autofill_vault_section),
                                 tag = "settings_link_autofill",
@@ -385,6 +391,7 @@ fun SettingsSheet(
                             )
                             SettingsLinkRow(
                                 icon = Icons.Rounded.Download,
+                                badgeBrush = NoiruseGradients.badgeBlue,
                                 title = stringResource(R.string.downloads_title),
                                 subtitle = null,
                                 tag = "settings_link_downloads",
@@ -392,6 +399,7 @@ fun SettingsSheet(
                             )
                             SettingsLinkRow(
                                 icon = Icons.Rounded.Tune,
+                                badgeBrush = NoiruseGradients.badgeTeal,
                                 title = stringResource(R.string.site_permissions_title),
                                 subtitle = null,
                                 tag = "settings_link_permissions",
@@ -402,6 +410,7 @@ fun SettingsSheet(
                             )
                             SettingsLinkRow(
                                 icon = Icons.Rounded.DeleteSweep,
+                                badgeBrush = NoiruseGradients.badgePink,
                                 title = stringResource(R.string.clear_data_title),
                                 subtitle = null,
                                 tag = "settings_link_clear_data",
@@ -446,6 +455,7 @@ private fun SettingsToggleRow(
 @Composable
 private fun SettingsLinkRow(
     icon: ImageVector,
+    badgeBrush: Brush,
     title: String,
     subtitle: String?,
     tag: String,
@@ -454,17 +464,17 @@ private fun SettingsLinkRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 54.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = 14.dp, vertical = 4.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
+        NoiruseIconBadge(
+            icon = icon,
+            brush = badgeBrush,
+            size = 34.dp,
+            iconSize = 18.dp,
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

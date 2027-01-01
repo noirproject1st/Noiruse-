@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.browser.PendingSitePermissionRequest
 import com.example.browser.SitePermissionKind
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 
 @Composable
@@ -78,28 +81,21 @@ fun SitePermissionPromptDialog(
                 .widthIn(max = 380.dp)
                 .fillMaxWidth()
                 .testTag("site_permission_prompt_dialog"),
-            shape = RoundedCornerShape(28.dp),
-            strong = true,
-            elevation = 24.dp,
+            shape = NoiruseRadius.Menu,
+            tier = GlassTier.SHEET,
+            contourGlow = true,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .background(glass.accentSoft),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
+                NoiruseIconBadge(
+                    icon = icon,
+                    brush = NoiruseGradients.badgeTeal,
+                    size = 54.dp,
+                    iconSize = 26.dp,
+                )
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = stringResource(R.string.site_perm_prompt_title),

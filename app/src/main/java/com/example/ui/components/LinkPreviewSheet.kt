@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.browser.LinkPreviewTarget
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.UrlResolver
 
@@ -79,9 +81,9 @@ fun LinkPreviewSheet(
                 .padding(horizontal = 16.dp, vertical = 16.dp)
                 .clickable(enabled = false, onClick = {})
                 .testTag("link_preview_sheet"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 20.dp,
+            shape = RoundedCornerShape(NoiruseRadius.sheetTop),
+            tier = GlassTier.SHEET,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 if (!target.imageUrl.isNullOrBlank()) {

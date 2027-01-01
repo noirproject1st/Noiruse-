@@ -27,6 +27,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
 import com.example.util.SpeechState
 import java.util.Locale
 
@@ -41,9 +44,10 @@ fun ListenMiniBar(
     modifier: Modifier = Modifier,
 ) {
     LiquidGlassSurface(
-        shape = RoundedCornerShape(24.dp),
-        strong = true,
-        elevation = 14.dp,
+        shape = NoiruseRadius.Card,
+        tier = GlassTier.MENU,
+        contourGlow = speechState.isPlaying,
+        elevation = NoiruseElevation.capsule,
         modifier = modifier
             .widthIn(max = 520.dp)
             .fillMaxWidth()
@@ -52,15 +56,15 @@ fun ListenMiniBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.VolumeUp,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
+            NoiruseIconBadge(
+                icon = Icons.Rounded.VolumeUp,
+                brush = NoiruseGradients.badgeViolet,
+                size = 32.dp,
+                iconSize = 18.dp,
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(

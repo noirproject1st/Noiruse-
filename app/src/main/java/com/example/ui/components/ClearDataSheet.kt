@@ -40,6 +40,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 
 @Composable
@@ -80,9 +83,9 @@ fun ClearDataSheet(
                 .padding(horizontal = 12.dp, vertical = 12.dp)
                 .clickable(enabled = false, onClick = {})
                 .testTag("clear_data_sheet"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 22.dp,
+            shape = RoundedCornerShape(NoiruseRadius.sheetTop),
+            tier = GlassTier.SHEET,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(
                 modifier = Modifier
@@ -98,11 +101,11 @@ fun ClearDataSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteSweep,
-                            contentDescription = null,
-                            tint = glass.dangerTint,
-                            modifier = Modifier.size(22.dp),
+                        NoiruseIconBadge(
+                            icon = Icons.Rounded.DeleteSweep,
+                            brush = NoiruseGradients.badgePink,
+                            size = 38.dp,
+                            iconSize = 20.dp,
                         )
                         Column {
                             Text(

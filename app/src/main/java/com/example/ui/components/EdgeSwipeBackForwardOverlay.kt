@@ -150,7 +150,8 @@ fun EdgeSwipeBackForwardOverlay(
             val progress = (leftOffset.value / triggerPx).coerceIn(0f, 1f)
             LiquidGlassSurface(
                 shape = CircleShape,
-                strong = true,
+                tier = GlassTier.BAR,
+                contourGlow = leftArmed,
                 elevation = 14.dp,
                 borderHighlightColor = if (leftArmed) MaterialTheme.colorScheme.primary else null,
                 modifier = Modifier
@@ -183,7 +184,8 @@ fun EdgeSwipeBackForwardOverlay(
             val progress = (abs(rightOffset.value) / triggerPx).coerceIn(0f, 1f)
             LiquidGlassSurface(
                 shape = CircleShape,
-                strong = true,
+                tier = GlassTier.BAR,
+                contourGlow = rightArmed,
                 elevation = 14.dp,
                 borderHighlightColor = if (rightArmed) MaterialTheme.colorScheme.primary else null,
                 modifier = Modifier

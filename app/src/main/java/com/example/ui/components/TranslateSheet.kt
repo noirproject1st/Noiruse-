@@ -35,6 +35,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.TranslateHelper
 
@@ -61,9 +64,9 @@ fun TranslateSheet(
                 .padding(14.dp)
                 .clickable(enabled = false, onClick = {})
                 .testTag("translate_sheet"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 20.dp,
+            shape = RoundedCornerShape(NoiruseRadius.sheetTop),
+            tier = GlassTier.SHEET,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(
                 modifier = Modifier
@@ -79,10 +82,11 @@ fun TranslateSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Translate,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                        NoiruseIconBadge(
+                            icon = Icons.Rounded.Translate,
+                            brush = NoiruseGradients.badgeViolet,
+                            size = 34.dp,
+                            iconSize = 18.dp,
                         )
                         Text(
                             text = stringResource(R.string.translate_title),

@@ -33,7 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -48,6 +47,9 @@ import com.example.R
 import com.example.data.PrivacySettings
 import com.example.data.ProtectedSiteCount
 import com.example.data.TrackerHostCount
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 
 @Composable
@@ -87,9 +89,9 @@ fun PrivacyReportSheet(
                 .padding(horizontal = 12.dp, vertical = 12.dp)
                 .clickable(enabled = false, onClick = {})
                 .testTag("privacy_report_sheet"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 22.dp,
+            shape = RoundedCornerShape(NoiruseRadius.sheetTop),
+            tier = GlassTier.SHEET,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(
                 modifier = Modifier
@@ -105,20 +107,12 @@ fun PrivacyReportSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(glass.accentSoft),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        NoiruseIconBadge(
+                            icon = Icons.Rounded.Shield,
+                            brush = NoiruseGradients.badgeTeal,
+                            size = 38.dp,
+                            iconSize = 20.dp,
+                        )
                         Text(
                             text = stringResource(R.string.privacy_report_title),
                             style = MaterialTheme.typography.titleLarge,
@@ -429,7 +423,7 @@ private fun PrivacyToggleRow(
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Switch(
+        NoiruseGlassSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(tag),

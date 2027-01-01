@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,14 +48,16 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BrowserProfileEntity
 import com.example.data.SearchEngine
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 
 private val PROFILE_COLORS = listOf(
     "blue" to Color(0xFF0A84FF),
-    "green" to Color(0xFF30D158),
-    "orange" to Color(0xFFFF9F0A),
-    "purple" to Color(0xFFBF5AF2),
-    "pink" to Color(0xFFFF375F),
+    "green" to Color(0xFF0D9488),
+    "orange" to Color(0xFFF59E0B),
+    "purple" to Color(0xFF8B5CF6),
+    "pink" to Color(0xFFEC4899),
 )
 
 private fun profileColor(key: String): Color =
@@ -90,9 +91,9 @@ fun ProfilesSheet(
                 .padding(14.dp)
                 .clickable(enabled = false, onClick = {})
                 .testTag("profiles_sheet"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 20.dp,
+            shape = RoundedCornerShape(NoiruseRadius.sheetTop),
+            tier = GlassTier.SHEET,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
                 Row(
@@ -256,12 +257,12 @@ fun ProfilesSheet(
                             }
                         }
                     }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(SearchEngine.entries, key = { it.id }) { engine ->
-                            FilterChip(
+                            NoiruseGlassChip(
+                                label = engine.displayName,
                                 selected = selectedEngine == engine,
                                 onClick = { selectedEngine = engine },
-                                label = { Text(engine.displayName) },
                             )
                         }
                     }

@@ -48,7 +48,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.DownloadEntity
+import androidx.compose.foundation.layout.Box
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
 import com.example.ui.theme.NoiruseMotion
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.DownloadHelper
 import com.example.util.DownloadLiveProgress
@@ -88,9 +92,9 @@ fun DownloadsSheet(
                     onClick = {},
                 )
                 .testTag("downloads_sheet"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 20.dp,
+            shape = RoundedCornerShape(NoiruseRadius.sheetTop),
+            tier = GlassTier.SHEET,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 SheetGrabHandle(
@@ -103,11 +107,22 @@ fun DownloadsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = stringResource(R.string.downloads_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        NoiruseIconBadge(
+                            icon = Icons.Rounded.Download,
+                            brush = NoiruseGradients.badgeBlue,
+                            size = 34.dp,
+                            iconSize = 18.dp,
+                        )
+                        Text(
+                            text = stringResource(R.string.downloads_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onRefresh, modifier = Modifier.testTag("downloads_refresh")) {
                             Icon(
@@ -159,31 +174,12 @@ fun DownloadsSheet(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 if (downloads.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 28.dp, horizontal = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(36.dp),
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(R.string.downloads_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.downloads_empty_body),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    NoiruseEmptyState(
+                        icon = Icons.Rounded.Download,
+                        title = stringResource(R.string.downloads_empty_title),
+                        subtitle = stringResource(R.string.downloads_empty_body),
+                        accentBrush = NoiruseGradients.tealBlue,
+                    )
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(downloads, key = { it.id }) { item ->
@@ -237,7 +233,7 @@ fun DownloadsSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .animateItem(placementSpec = NoiruseMotion.placementSpring())
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(NoiruseRadius.Tile)
                                     .background(glass.glassFillInput)
                                     .clickable {
                                         if (effectiveStatus == DownloadEntity.STATUS_COMPLETED) {
@@ -352,14 +348,25 @@ fun DownloadsSheet(
                                 }
                                 if (isActive || isPaused) {
                                     if (fraction != null) {
-                                        LinearProgressIndicator(
-                                            progress = { fraction },
+                                        Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(end = 8.dp, top = 6.dp)
-                                                .clip(RoundedCornerShape(4.dp))
+                                                .height(5.dp)
+                                                .clip(NoiruseRadius.Pill)
+                                                .background(glass.progressTrack)
                                                 .testTag("download_progress_determinate_${item.id}"),
-                                        )
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(fraction.coerceIn(0.03f, 1f))
+                                                    .height(5.dp)
+                                                    .clip(NoiruseRadius.Pill)
+                                                    .background(
+                                                        if (glass.isDark) NoiruseGradients.progressBarDark else NoiruseGradients.progressBar,
+                                                    ),
+                                            )
+                                        }
                                     } else {
                                         LinearProgressIndicator(
                                             modifier = Modifier

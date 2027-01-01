@@ -50,6 +50,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.SavedLoginEntity
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.AutofillSystemHelper
 
@@ -84,9 +87,9 @@ fun AutofillVaultSheet(
                 .padding(14.dp)
                 .clickable(enabled = false, onClick = {})
                 .testTag("autofill_sheet"),
-            shape = RoundedCornerShape(30.dp),
-            strong = true,
-            elevation = 20.dp,
+            shape = RoundedCornerShape(NoiruseRadius.sheetTop),
+            tier = GlassTier.SHEET,
+            elevation = NoiruseElevation.sheet,
         ) {
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
                 Row(
@@ -94,11 +97,22 @@ fun AutofillVaultSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = stringResource(R.string.autofill_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        NoiruseIconBadge(
+                            icon = Icons.Rounded.Key,
+                            brush = NoiruseGradients.badgeAmber,
+                            size = 34.dp,
+                            iconSize = 18.dp,
+                        )
+                        Text(
+                            text = stringResource(R.string.autofill_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                     IconButton(onClick = onDismiss, modifier = Modifier.testTag("autofill_close")) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -189,11 +203,11 @@ fun AutofillVaultSheet(
 
                     if (logins.isEmpty()) {
                         item(key = "vault_empty") {
-                            Text(
-                                text = stringResource(R.string.autofill_empty),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 12.dp),
+                            NoiruseEmptyState(
+                                icon = Icons.Rounded.Password,
+                                title = stringResource(R.string.autofill_vault_section),
+                                subtitle = stringResource(R.string.autofill_empty),
+                                accentBrush = NoiruseGradients.badgeAmber,
                             )
                         }
                     } else {

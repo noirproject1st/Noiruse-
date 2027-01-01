@@ -48,9 +48,9 @@ fun FindInPageBar(
     }
 
     LiquidGlassSurface(
-        shape = RoundedCornerShape(24.dp),
-        strong = true,
-        elevation = 14.dp,
+        shape = com.example.ui.theme.NoiruseRadius.Card,
+        tier = GlassTier.MENU,
+        elevation = com.example.ui.theme.NoiruseElevation.capsule,
         modifier = modifier
             .widthIn(max = 520.dp)
             .fillMaxWidth()
