@@ -16,7 +16,7 @@ val NoiruseCharcoal = Color(0xFF0F1522)
 val NoiruseSlateMuted = Color(0xFF5D6A7F)
 
 // Brand Accents — vivid yet refined blue, violet, pink, teal spectrum
-val NoiruseBlue = Color(0xFF0A84FF)
+val NoiruseBlue = Color(0xFF0068E6)
 val NoiruseAzure = Color(0xFF1F7EFF)
 val NoiruseAzureBright = Color(0xFF57A5FF)
 val NoiruseAzureSoftDark = Color(0x3657A5FF)
@@ -32,10 +32,10 @@ val NoirusePinkBright = Color(0xFFF472B6)
 val NoirusePinkSoftDark = Color(0x2EF472B6)
 val NoirusePinkSoftLight = Color(0x1ADB2777)
 
-val NoiruseTeal = Color(0xFF0D9488)
+val NoiruseTeal = Color(0xFF0B7A70)
 val NoiruseTealBright = Color(0xFF2DD4BF)
 val NoiruseTealSoftDark = Color(0x2E2DD4BF)
-val NoiruseTealSoftLight = Color(0x1A0D9488)
+val NoiruseTealSoftLight = Color(0x1A0B7A70)
 
 val NoiruseIndigo = Color(0xFF4F46E5)
 val NoiruseIndigoBright = Color(0xFF818CF8)

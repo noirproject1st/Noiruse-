@@ -696,6 +696,7 @@ private fun TabPreviewCard(
 ) {
     val glass = NoiruseThemeTokens.glass
     val reduceMotion = LocalNoiruseReduceMotion.current
+    val performanceTier = NoiruseThemeTokens.performanceTier
     val matchedGeometry = LocalNoiruseMatchedGeometry.current
     var cardBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val titleText = when {
@@ -725,7 +726,7 @@ private fun TabPreviewCard(
             .offset { IntOffset(offsetX.value.roundToInt(), 0) }
             .graphicsLayer {
                 alpha = 1f - (progress * 0.55f)
-                if (!reduceMotion) {
+                if (!reduceMotion && performanceTier.allow3dCardDepth) {
                     cameraDistance = 14f * density.density
                     val layoutInfo = gridState.layoutInfo
                     val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.key == tab.id }

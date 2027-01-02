@@ -11,15 +11,21 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.BrowserGeneralSettings
 import com.example.data.ThemeMode
 import com.example.ui.components.NoiruseRubberBandOverscrollFactory
@@ -211,15 +217,27 @@ fun NoiruseTheme(
     }
 
     val context = LocalContext.current
-    val reduceMotion = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) == 0f
-        }.getOrDefault(false)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    fun readReduceMotion(): Boolean = runCatching {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }.getOrDefault(false)
+
+    var reduceMotion by remember(context) { mutableStateOf(readReduceMotion()) }
+    DisposableEffect(context, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                reduceMotion = readReduceMotion()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+
+    val performanceTier = rememberNoirusePerformanceTier()
 
     val overscrollScope = rememberCoroutineScope()
     val maxOverscrollPullPx = with(LocalDensity.current) { 56.dp.toPx() }
@@ -231,6 +249,7 @@ fun NoiruseTheme(
         LocalNoiruseGlassColors provides adjustedGlass,
         LocalNoiruseGlassConfig provides glassConfig,
         LocalNoiruseReduceMotion provides reduceMotion,
+        LocalNoirusePerformanceTier provides performanceTier,
         LocalOverscrollFactory provides overscrollFactory,
     ) {
         MaterialTheme(
@@ -247,4 +266,6 @@ object NoiruseThemeTokens {
         @Composable get() = LocalNoiruseGlassColors.current
     val glassConfig: NoiruseGlassConfig
         @Composable get() = LocalNoiruseGlassConfig.current
+    val performanceTier: NoirusePerformanceTier
+        @Composable get() = LocalNoirusePerformanceTier.current
 }

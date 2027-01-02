@@ -137,8 +137,12 @@ fun LiquidGlassSurface(
 ) {
     val glass = NoiruseThemeTokens.glass
     val config = NoiruseThemeTokens.glassConfig
+    val performanceTier = NoiruseThemeTokens.performanceTier
     val activeHazeState = hazeStateOverride ?: LocalNoiruseHazeState.current
-    val useRealBlur = activeHazeState != null && !config.reduceTransparency && fillOverride == null
+    val useRealBlur = activeHazeState != null &&
+        !config.reduceTransparency &&
+        fillOverride == null &&
+        performanceTier.allowRealTimeBlur
     val intensity = config.intensity.coerceIn(0f, 1f)
     val tintIsDark = pageTintColor?.let { it.luminance() < 0.45f } ?: glass.isDark
 
@@ -185,9 +189,10 @@ fun LiquidGlassSurface(
 
     val isFrostedTier = tier == GlassTier.SHEET || tier == GlassTier.CARD
     val blurModifier = if (useRealBlur && activeHazeState != null) {
-        val blurStyle = remember(intensity, isFrostedTier) {
+        val blurStyle = remember(intensity, isFrostedTier, performanceTier) {
             val targetSat = if (isFrostedTier) NoiruseBlur.frostedSaturation else NoiruseBlur.liquidSaturation
-            val targetRadius = if (isFrostedTier) NoiruseBlur.frostedRadius else NoiruseBlur.liquidRadius
+            val baseRadius = if (isFrostedTier) NoiruseBlur.frostedRadius else NoiruseBlur.liquidRadius
+            val targetRadius = baseRadius * performanceTier.blurRadiusScale
             val satFilter = ColorFilter.colorMatrix(
                 ColorMatrix().apply { setToSaturation(targetSat) },
             )
@@ -232,8 +237,8 @@ fun LiquidGlassSurface(
         }
     }
 
-    val agslShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val agslShader = remember(performanceTier.allowAgslShader) {
+        if (performanceTier.allowAgslShader && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching { RuntimeShader(LIQUID_SPECULAR_AGSL) }.getOrNull()
         } else {
             null
@@ -241,7 +246,7 @@ fun LiquidGlassSurface(
     }
 
     val sheenColor = if (tintIsDark) Color(0x28FFFFFF) else Color(0x7AFFFFFF)
-    val effectiveElevation = if (config.reduceTransparency) elevation * 0.55f else elevation
+    val effectiveElevation = (if (config.reduceTransparency) elevation * 0.55f else elevation) * performanceTier.elevationScale
 
     Box(
         modifier = modifier
@@ -256,7 +261,7 @@ fun LiquidGlassSurface(
             .background(baseFill)
             .drawBehind {
                 if (!config.reduceTransparency) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && agslShader != null) {
+                    if (performanceTier.allowAgslShader && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && agslShader != null) {
                         agslShader.setFloatUniform("uSize", size.width, size.height)
                         agslShader.setFloatUniform("uDark", if (tintIsDark) 1f else 0f)
                         agslShader.setFloatUniform("uIntensity", intensity)

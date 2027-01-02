@@ -110,11 +110,12 @@ fun StartPageView(
 ) {
     val glass = NoiruseThemeTokens.glass
     val reduceMotion = LocalNoiruseReduceMotion.current
+    val performanceTier = NoiruseThemeTokens.performanceTier
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val hazeState = rememberHazeState()
     val listState = rememberLazyListState()
-    val tiltParallax by rememberTiltParallaxOffset(enabled = !reduceMotion)
+    val tiltParallax by rememberTiltParallaxOffset(enabled = !reduceMotion && performanceTier.allowTiltParallax)
     val maxTiltShiftPx = with(density) { 12.dp.toPx() }
     val maxScrollShiftPx = with(density) { 48.dp.toPx() }
     var showAddFavoriteDialog by remember { mutableStateOf(false) }

@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -116,6 +117,9 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(isDark) {
                 viewModel.webViewManager.updateThemeBackgroundColor(isDark)
+                window.setBackgroundDrawable(
+                    ColorDrawable(if (isDark) 0xFF0A0D13.toInt() else 0xFFF3F6FC.toInt()),
+                )
             }
 
             // Update only icon/gesture-pill contrast in place without re-calling enableEdgeToEdge()
