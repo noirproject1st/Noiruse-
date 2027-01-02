@@ -28,11 +28,9 @@ import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -74,14 +72,12 @@ fun PrivacyReportSheet(
     val glass = NoiruseThemeTokens.glass
     val scrollState = rememberScrollState()
 
-    Box(
-        modifier = modifier
-            .background(glass.glassScrim)
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    DraggableGlassSheetScrim(
+        onDismiss = onDismiss,
+        modifier = modifier,
+    ) { dragModifier ->
         LiquidGlassSurface(
-            modifier = Modifier
+            modifier = dragModifier
                 .widthIn(max = 540.dp)
                 .fillMaxWidth()
                 .heightIn(max = 680.dp)
@@ -95,9 +91,14 @@ fun PrivacyReportSheet(
         ) {
             Column(
                 modifier = Modifier
-                    .padding(horizontal = 18.dp, vertical = 16.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
                     .verticalScroll(scrollState),
             ) {
+                SheetGrabHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 10.dp),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -137,7 +138,7 @@ fun PrivacyReportSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(NoiruseRadius.Card)
                         .background(glass.accentSoft)
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                         .testTag("privacy_summary_card"),
@@ -168,47 +169,42 @@ fun PrivacyReportSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    OutlinedButton(
+                    NoiruseGlassPillButton(
+                        label = stringResource(R.string.site_permissions_title),
                         onClick = onOpenSitePermissions,
-                        shape = RoundedCornerShape(16.dp),
+                        primary = false,
+                        outlined = true,
+                        fillWidth = true,
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
                             .testTag("privacy_open_site_permissions"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.site_permissions_title),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    OutlinedButton(
+                    )
+                    NoiruseGlassPillButton(
+                        label = stringResource(R.string.action_clear_all),
                         onClick = onOpenClearData,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = glass.dangerTint),
+                        primary = false,
+                        destructive = true,
+                        fillWidth = true,
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteSweep,
+                                contentDescription = null,
+                                tint = com.example.ui.theme.NoiruseSurfaceTokens.dangerText(glass.isDark),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
                             .testTag("privacy_open_clear_data"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteSweep,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.action_clear_all),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))

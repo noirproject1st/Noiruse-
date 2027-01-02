@@ -334,6 +334,8 @@ fun Modifier.progressiveBlur(radius: Dp): Modifier {
 
 /**
  * Reusable spring-driven drag-to-dismiss bottom sheet container for consistent Liquid Glass sheets.
+ * Supports velocity-aware downward fling-to-dismiss, smooth scrim fade as the sheet descends,
+ * and system Reduce Motion via [LocalNoiruseReduceMotion].
  */
 @Composable
 fun DraggableGlassSheetScrim(
@@ -342,30 +344,39 @@ fun DraggableGlassSheetScrim(
     content: @Composable (dragModifier: Modifier) -> Unit,
 ) {
     val glass = NoiruseThemeTokens.glass
+    val reduceMotion = LocalNoiruseReduceMotion.current
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val dragOffsetY = remember { Animatable(0f) }
     val dismissThresholdPx = with(density) { 110.dp.toPx() }
+    val flingVelocityPxPerSec = with(density) { 820.dp.toPx() }
+    val settleSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sheetSpring<Float>())
 
     val dragModifier = Modifier
         .offset { IntOffset(0, dragOffsetY.value.roundToInt().coerceAtLeast(0)) }
-        .pointerInput(Unit) {
+        .pointerInput(dismissThresholdPx, flingVelocityPxPerSec, reduceMotion) {
+            val velocityTracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
             detectVerticalDragGestures(
+                onDragStart = {
+                    velocityTracker.resetTracking()
+                },
                 onDragEnd = {
-                    if (dragOffsetY.value >= dismissThresholdPx) {
+                    val velocityY = velocityTracker.calculateVelocity().y
+                    if (dragOffsetY.value >= dismissThresholdPx || velocityY >= flingVelocityPxPerSec) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onDismiss()
                     } else {
                         scope.launch {
-                            dragOffsetY.animateTo(0f, NoiruseMotion.sheetSpring())
+                            dragOffsetY.animateTo(0f, settleSpec)
                         }
                     }
                 },
                 onDragCancel = {
-                    scope.launch { dragOffsetY.animateTo(0f, NoiruseMotion.sheetSpring()) }
+                    scope.launch { dragOffsetY.animateTo(0f, settleSpec) }
                 },
                 onVerticalDrag = { change, dragAmount ->
+                    velocityTracker.addPosition(change.uptimeMillis, change.position)
                     val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
                     if (next > 0f) change.consume()
                     scope.launch { dragOffsetY.snapTo(next) }
@@ -375,10 +386,13 @@ fun DraggableGlassSheetScrim(
 
     LaunchedEffect(Unit) { dragOffsetY.snapTo(0f) }
 
+    val dragFade = (dragOffsetY.value / (dismissThresholdPx * 2.4f)).coerceIn(0f, 0.72f)
+    val scrimColor = glass.glassScrim.copy(alpha = (glass.glassScrim.alpha * (1f - dragFade)).coerceAtLeast(0f))
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(glass.glassScrim)
+            .background(scrimColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

@@ -25,13 +25,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,20 +46,25 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BrowserProfileEntity
 import com.example.data.SearchEngine
+import com.example.ui.theme.NoiruseAmber
+import com.example.ui.theme.NoiruseBlue
 import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoirusePink
 import com.example.ui.theme.NoiruseRadius
+import com.example.ui.theme.NoiruseTeal
 import com.example.ui.theme.NoiruseThemeTokens
+import com.example.ui.theme.NoiruseViolet
 
 private val PROFILE_COLORS = listOf(
-    "blue" to Color(0xFF0A84FF),
-    "green" to Color(0xFF0D9488),
-    "orange" to Color(0xFFF59E0B),
-    "purple" to Color(0xFF8B5CF6),
-    "pink" to Color(0xFFEC4899),
+    "blue" to NoiruseBlue,
+    "green" to NoiruseTeal,
+    "orange" to NoiruseAmber,
+    "purple" to NoiruseViolet,
+    "pink" to NoirusePink,
 )
 
 private fun profileColor(key: String): Color =
-    PROFILE_COLORS.firstOrNull { it.first == key }?.second ?: Color(0xFF0A84FF)
+    PROFILE_COLORS.firstOrNull { it.first == key }?.second ?: NoiruseBlue
 
 @Composable
 fun ProfilesSheet(
@@ -76,14 +79,12 @@ fun ProfilesSheet(
     val glass = NoiruseThemeTokens.glass
     var showCreateDialog by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = modifier
-            .background(glass.glassScrim)
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    DraggableGlassSheetScrim(
+        onDismiss = onDismiss,
+        modifier = modifier,
+    ) { dragModifier ->
         LiquidGlassSurface(
-            modifier = Modifier
+            modifier = dragModifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .heightIn(max = 560.dp)
@@ -95,7 +96,12 @@ fun ProfilesSheet(
             tier = GlassTier.SHEET,
             elevation = NoiruseElevation.sheet,
         ) {
-            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+                SheetGrabHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 10.dp),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -229,63 +235,65 @@ fun ProfilesSheet(
         var colorKey by remember { mutableStateOf("purple") }
         var selectedEngine by remember { mutableStateOf(SearchEngine.DUCKDUCKGO) }
 
-        AlertDialog(
+        NoiruseGlassDialog(
             onDismissRequest = { showCreateDialog = false },
-            title = { Text(stringResource(R.string.profiles_new)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.profiles_name_hint)) },
-                        modifier = Modifier.fillMaxWidth().testTag("profile_name_input"),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PROFILE_COLORS.forEach { (key, color) ->
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                                    .clickable { colorKey = key },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (key == colorKey) {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(SearchEngine.entries, key = { it.id }) { engine ->
-                            NoiruseGlassChip(
-                                label = engine.displayName,
-                                selected = selectedEngine == engine,
-                                onClick = { selectedEngine = engine },
-                            )
-                        }
-                    }
-                }
-            },
+            title = stringResource(R.string.profiles_new),
             confirmButton = {
-                TextButton(
+                NoiruseGlassPillButton(
+                    label = stringResource(R.string.action_create),
                     onClick = {
                         if (name.isNotBlank()) {
                             onCreateProfile(name.trim(), colorKey, selectedEngine)
                             showCreateDialog = false
                         }
                     },
+                    primary = true,
+                    enabled = name.isNotBlank(),
                     modifier = Modifier.testTag("profile_create_confirm"),
-                ) {
-                    Text(stringResource(R.string.action_create))
-                }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+                NoiruseGlassTextButton(
+                    label = stringResource(R.string.action_cancel),
+                    onClick = { showCreateDialog = false },
+                )
             },
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    shape = NoiruseRadius.Control,
+                    label = { Text(stringResource(R.string.profiles_name_hint)) },
+                    modifier = Modifier.fillMaxWidth().testTag("profile_name_input"),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PROFILE_COLORS.forEach { (key, color) ->
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                                .clickable { colorKey = key },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (key == colorKey) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(SearchEngine.entries, key = { it.id }) { engine ->
+                        NoiruseGlassChip(
+                            label = engine.displayName,
+                            selected = selectedEngine == engine,
+                            onClick = { selectedEngine = engine },
+                        )
+                    }
+                }
+            }
+        }
     }
 }

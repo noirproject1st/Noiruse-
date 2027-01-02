@@ -31,13 +31,11 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,14 +76,12 @@ fun TabGroupsSheet(
     var renamingGroup by remember { mutableStateOf<TabGroupEntity?>(null) }
     var nameInput by remember { mutableStateOf("") }
 
-    Box(
-        modifier = modifier
-            .background(glass.glassScrim)
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    DraggableGlassSheetScrim(
+        onDismiss = onDismiss,
+        modifier = modifier,
+    ) { dragModifier ->
         LiquidGlassSurface(
-            modifier = Modifier
+            modifier = dragModifier
                 .widthIn(max = 540.dp)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
@@ -96,7 +92,12 @@ fun TabGroupsSheet(
             tier = GlassTier.SHEET,
             elevation = NoiruseElevation.sheet,
         ) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                SheetGrabHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 10.dp),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -124,7 +125,7 @@ fun TabGroupsSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(NoiruseRadius.Inner)
                         .background(
                             if (isMultiProfileSupported) {
                                 glass.accentSoft
@@ -169,7 +170,7 @@ fun TabGroupsSheet(
                         onValueChange = { nameInput = it },
                         singleLine = true,
                         label = { Text(stringResource(R.string.tab_group_name_hint)) },
-                        shape = RoundedCornerShape(18.dp),
+                        shape = NoiruseRadius.Control,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("tab_group_name_input"),
@@ -178,18 +179,21 @@ fun TabGroupsSheet(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(
+                        NoiruseGlassTextButton(
+                            label = stringResource(R.string.action_cancel),
                             onClick = {
                                 isCreating = false
                                 renamingGroup = null
                                 nameInput = ""
                             },
-                        ) {
-                            Text(stringResource(R.string.action_cancel))
-                        }
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Button(
+                        NoiruseGlassPillButton(
+                            label = stringResource(
+                                if (isRename) R.string.action_save else R.string.action_create,
+                            ),
                             onClick = {
                                 val trimmed = nameInput.trim()
                                 if (trimmed.isNotEmpty()) {
@@ -203,16 +207,10 @@ fun TabGroupsSheet(
                                     nameInput = ""
                                 }
                             },
+                            primary = true,
                             enabled = nameInput.isNotBlank(),
-                            shape = RoundedCornerShape(50),
                             modifier = Modifier.testTag("tab_group_confirm_button"),
-                        ) {
-                            Text(
-                                stringResource(
-                                    if (isRename) R.string.action_save else R.string.action_create,
-                                ),
-                            )
-                        }
+                        )
                     }
                 } else {
                     LazyColumn(
@@ -225,7 +223,7 @@ fun TabGroupsSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .clip(NoiruseRadius.Tile)
                                     .background(
                                         if (isActive) glass.accentSoft else glass.glassFillInput.copy(alpha = 0.55f),
                                     )

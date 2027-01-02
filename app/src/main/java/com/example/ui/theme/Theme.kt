@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -13,11 +14,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import com.example.data.BrowserGeneralSettings
 import com.example.data.ThemeMode
+import com.example.ui.components.NoiruseRubberBandOverscrollFactory
 
 @Immutable
 data class NoiruseGlassConfig(
@@ -216,10 +221,17 @@ fun NoiruseTheme(
         }.getOrDefault(false)
     }
 
+    val overscrollScope = rememberCoroutineScope()
+    val maxOverscrollPullPx = with(LocalDensity.current) { 56.dp.toPx() }
+    val overscrollFactory = remember(overscrollScope, maxOverscrollPullPx, reduceMotion) {
+        if (reduceMotion) null else NoiruseRubberBandOverscrollFactory(overscrollScope, maxOverscrollPullPx)
+    }
+
     CompositionLocalProvider(
         LocalNoiruseGlassColors provides adjustedGlass,
         LocalNoiruseGlassConfig provides glassConfig,
         LocalNoiruseReduceMotion provides reduceMotion,
+        LocalOverscrollFactory provides overscrollFactory,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

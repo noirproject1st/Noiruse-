@@ -15,10 +15,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -88,27 +86,26 @@ fun PrivateLockOverlay(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Button(
+                NoiruseGlassPillButton(
+                    label = stringResource(R.string.private_lock_unlock),
                     onClick = onUnlock,
-                    shape = RoundedCornerShape(50),
+                    primary = true,
+                    fillWidth = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
                         .testTag("private_lock_unlock_button"),
-                ) {
-                    Text(stringResource(R.string.private_lock_unlock))
-                }
+                )
 
-                OutlinedButton(
+                NoiruseGlassPillButton(
+                    label = stringResource(R.string.private_lock_switch_regular),
                     onClick = onSwitchToRegular,
-                    shape = RoundedCornerShape(50),
+                    primary = false,
+                    outlined = true,
+                    fillWidth = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
                         .testTag("private_lock_regular_button"),
-                ) {
-                    Text(stringResource(R.string.private_lock_switch_regular))
-                }
+                )
             }
         }
     }

@@ -67,14 +67,12 @@ fun LinkPreviewSheet(
     val isSecure = remember(target.url) { UrlResolver.isSecure(target.url) }
     var copied by remember(target.url) { mutableStateOf(false) }
 
-    Box(
-        modifier = modifier
-            .background(glass.glassScrim)
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    DraggableGlassSheetScrim(
+        onDismiss = onDismiss,
+        modifier = modifier,
+    ) { dragModifier ->
         LiquidGlassSurface(
-            modifier = Modifier
+            modifier = dragModifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
                 .navigationBarsPadding()
@@ -85,7 +83,12 @@ fun LinkPreviewSheet(
             tier = GlassTier.SHEET,
             elevation = NoiruseElevation.sheet,
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                SheetGrabHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 12.dp),
+                )
                 if (!target.imageUrl.isNullOrBlank()) {
                     AsyncImage(
                         model = target.imageUrl,

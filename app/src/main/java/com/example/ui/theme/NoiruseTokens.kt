@@ -31,6 +31,8 @@ object NoiruseRadius {
     val Control = RoundedCornerShape(control)
     val Inner = RoundedCornerShape(inner)
     val Badge = RoundedCornerShape(badge)
+    val Micro = RoundedCornerShape(micro)
+    val dialog: Dp = menu
 
     /**
      * Concentric inner radius helper: innerRadius = outerRadius - padding, clamped safely.
@@ -148,4 +150,37 @@ object NoiruseGradients {
     val badgeIndigo = Brush.linearGradient(listOf(Color(0xFF6366F1), Color(0xFF38BDF8)))
     val badgeAmber = Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFFEF4444)))
     val badgeEmerald = Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF0EA5E9)))
+    val badgeDanger = Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFDC2626)))
 }
+
+/**
+ * Shared translucent glass surface tints, specular highlights, and reader palettes
+ * so UI components never scatter hardcoded Color(0x...) literals.
+ */
+object NoiruseSurfaceTokens {
+    fun trackInactive(isDark: Boolean): Color = if (isDark) Color(0x38FFFFFF) else Color(0x28101828)
+    fun sliderTrack(isDark: Boolean): Color = if (isDark) Color(0x32FFFFFF) else Color(0x22101828)
+    fun chipIdle(isDark: Boolean): Color = if (isDark) Color(0x26FFFFFF) else Color(0x180F1522)
+    fun controlSubtle(isDark: Boolean): Color = if (isDark) Color(0x1EFFFFFF) else Color(0x140F1522)
+    fun controlFilled(isDark: Boolean): Color = if (isDark) Color(0x28FFFFFF) else Color(0x180F1522)
+    fun controlHover(isDark: Boolean): Color = if (isDark) Color(0x34FFFFFF) else Color(0x220F1522)
+    fun thumbShadow(isDark: Boolean): Color = if (isDark) Color(0x66000000) else Color(0x400F172A)
+    fun chipShadow(): Color = Color(0x55000000)
+    fun thumbGradient(): Brush = Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFEAF0FA)))
+    fun selectedRim(): Brush = Brush.linearGradient(listOf(Color(0xC2FFFFFF), Color(0x40FFFFFF)))
+    fun dangerTint(isDark: Boolean): Color = if (isDark) Color(0x38EF4444) else Color(0x1FDC2626)
+    fun dangerBorder(isDark: Boolean): Color = if (isDark) Color(0x99F87171) else Color(0x88DC2626)
+    fun dangerText(isDark: Boolean): Color = if (isDark) Color(0xFFFF8585) else Color(0xFFB91C1C)
+    fun onLightPageInk(): Color = Color(0xFF10131A)
+    fun scrim(isDark: Boolean): Color = if (isDark) Color(0x9904060B) else Color(0x660F172A)
+}
+
+object NoiruseReaderTokens {
+    val sepiaBackground = Color(0xFFF6EFE2)
+    val sepiaForeground = Color(0xFF33291E)
+    val darkBackground = Color(0xFF0E1117)
+    val darkForeground = Color(0xFFEDEFF5)
+    val lightBackground = Color(0xFFFCFCFE)
+    val lightForeground = Color(0xFF141820)
+}
+

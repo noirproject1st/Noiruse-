@@ -31,15 +31,15 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -74,6 +74,31 @@ fun DownloadsSheet(
 ) {
     val glass = NoiruseThemeTokens.glass
     val context = LocalContext.current
+    val matchedGeometry = LocalNoiruseMatchedGeometry.current
+    val reduceMotion = com.example.ui.theme.LocalNoiruseReduceMotion.current
+    val fromCapsule = matchedGeometry?.openedDownloadsFromCapsule == true && matchedGeometry.downloadCapsuleRect != null
+    val capsuleProgress = remember {
+        androidx.compose.animation.core.Animatable(if (fromCapsule && !reduceMotion) 0f else 1f)
+    }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (fromCapsule && !reduceMotion) {
+            capsuleProgress.animateTo(1f, NoiruseMotion.sheetSpring())
+        } else {
+            capsuleProgress.snapTo(1f)
+        }
+        matchedGeometry?.openedDownloadsFromCapsule = false
+    }
+
+    val p = capsuleProgress.value
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val capsuleRect = matchedGeometry?.downloadCapsuleRect
+    val rootHeight = (matchedGeometry?.rootSize?.height ?: 0).toFloat()
+    val startOffsetY = if (fromCapsule && capsuleRect != null && rootHeight > 0f) {
+        -((rootHeight - capsuleRect.center.y) * 0.55f).coerceAtLeast(with(density) { 120.dp.toPx() })
+    } else {
+        0f
+    }
 
     DraggableGlassSheetScrim(
         onDismiss = onDismiss,
@@ -86,6 +111,15 @@ fun DownloadsSheet(
                 .heightIn(max = 580.dp)
                 .navigationBarsPadding()
                 .padding(14.dp)
+                .graphicsLayer {
+                    if (fromCapsule && !reduceMotion && p < 0.999f) {
+                        val s = 0.86f + 0.14f * p
+                        scaleX = s
+                        scaleY = s
+                        translationY = (1f - p) * startOffsetY
+                        transformOrigin = TransformOrigin(0.5f, 0.08f)
+                    }
+                }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -146,28 +180,27 @@ fun DownloadsSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(
+                    NoiruseGlassPillButton(
+                        label = stringResource(R.string.downloads_open_system),
                         onClick = { DownloadHelper.openDownloadsApp(context) },
-                        modifier = Modifier.testTag("downloads_open_system"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FolderOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.downloads_open_system))
-                    }
-                    if (downloads.isNotEmpty()) {
-                        TextButton(
-                            onClick = onClearAll,
-                            modifier = Modifier.testTag("downloads_clear_all"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_clear_all),
-                                color = MaterialTheme.colorScheme.error,
+                        primary = false,
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Rounded.FolderOpen,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(16.dp),
                             )
-                        }
+                        },
+                        modifier = Modifier.testTag("downloads_open_system"),
+                    )
+                    if (downloads.isNotEmpty()) {
+                        NoiruseGlassTextButton(
+                            label = stringResource(R.string.action_clear_all),
+                            onClick = onClearAll,
+                            destructive = true,
+                            modifier = Modifier.testTag("downloads_clear_all"),
+                        )
                     }
                 }
 
@@ -368,11 +401,12 @@ fun DownloadsSheet(
                                             )
                                         }
                                     } else {
-                                        LinearProgressIndicator(
+                                        NoiruseGlassProgressBar(
+                                            progress = null,
+                                            height = 5.dp,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(end = 8.dp, top = 6.dp)
-                                                .clip(RoundedCornerShape(4.dp))
                                                 .testTag("download_progress_indeterminate_${item.id}"),
                                         )
                                     }

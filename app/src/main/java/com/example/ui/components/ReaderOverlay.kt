@@ -1,8 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,20 +26,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +50,13 @@ import com.example.browser.ReaderArticle
 import com.example.browser.ReaderBlockKind
 import com.example.data.ReaderFont
 import com.example.data.ReaderTheme
+import com.example.ui.theme.LocalNoiruseReduceMotion
+import com.example.ui.theme.NoiruseElevation
+import com.example.ui.theme.NoiruseGradients
+import com.example.ui.theme.NoiruseMotion
+import com.example.ui.theme.NoiruseRadius
+import com.example.ui.theme.NoiruseReaderTokens
+import com.example.ui.theme.NoiruseSpacing
 import com.example.ui.theme.NoiruseThemeTokens
 
 @Composable
@@ -65,21 +74,28 @@ fun ReaderOverlay(
     modifier: Modifier = Modifier,
 ) {
     val glass = NoiruseThemeTokens.glass
+    val reduceMotion = LocalNoiruseReduceMotion.current
     val effectiveDark = when (readerTheme) {
         ReaderTheme.AUTO -> glass.isDark
         ReaderTheme.DARK -> true
         ReaderTheme.LIGHT, ReaderTheme.SEPIA -> false
     }
-    val bgColor = when (readerTheme) {
-        ReaderTheme.SEPIA -> Color(0xFFF6EFE2)
-        else -> if (effectiveDark) Color(0xFF0E1117) else Color(0xFFFCFCFE)
+    val targetBg = when (readerTheme) {
+        ReaderTheme.SEPIA -> NoiruseReaderTokens.sepiaBackground
+        else -> if (effectiveDark) NoiruseReaderTokens.darkBackground else NoiruseReaderTokens.lightBackground
     }
-    val fgColor = when (readerTheme) {
-        ReaderTheme.SEPIA -> Color(0xFF33291E)
-        else -> if (effectiveDark) Color(0xFFEDEFF5) else Color(0xFF141820)
+    val targetFg = when (readerTheme) {
+        ReaderTheme.SEPIA -> NoiruseReaderTokens.sepiaForeground
+        else -> if (effectiveDark) NoiruseReaderTokens.darkForeground else NoiruseReaderTokens.lightForeground
     }
+    val colorSpec = NoiruseMotion.adaptive<Color>(reduceMotion, NoiruseMotion.sharedSpring())
+    val bgColor by animateColorAsState(targetValue = targetBg, animationSpec = colorSpec, label = "readerBg")
+    val fgColor by animateColorAsState(targetValue = targetFg, animationSpec = colorSpec, label = "readerFg")
     val mutedColor = fgColor.copy(alpha = 0.64f)
     val fontFamily = if (readerFont == ReaderFont.SERIF) FontFamily.Serif else MaterialTheme.typography.bodyLarge.fontFamily
+    val chromeTint = bgColor.copy(alpha = if (effectiveDark) 0.86f else 0.88f)
+    val shimmerBase = fgColor.copy(alpha = 0.08f)
+    val shimmerHighlight = if (effectiveDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.72f)
 
     Box(
         modifier = modifier
@@ -93,135 +109,231 @@ fun ReaderOverlay(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            Row(
+            // Floating frosted glass reader header & control strip
+            LiquidGlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .widthIn(max = 720.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = NoiruseSpacing.sm, vertical = NoiruseSpacing.xs),
+                shape = NoiruseRadius.Card,
+                tier = GlassTier.CARD,
+                elevation = NoiruseElevation.card,
+                fillOverride = chromeTint,
+                borderHighlightColor = fgColor.copy(alpha = 0.14f),
             ) {
-                Text(
-                    text = stringResource(R.string.reader_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = fgColor,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (article != null) {
-                        IconButton(
-                            onClick = onListen,
-                            modifier = Modifier.testTag("reader_listen_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.VolumeUp,
-                                contentDescription = stringResource(R.string.listen_action),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.testTag("reader_close_button"),
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 4.dp, top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.action_close),
-                            tint = fgColor,
+                        Text(
+                            text = stringResource(R.string.reader_title),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = fgColor,
                         )
-                    }
-                }
-            }
-
-            // Reader customization strip (Theme, Font, Size)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReaderTheme.entries.forEach { option ->
-                        val selected = option == readerTheme
-                        Box(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(50))
-                                .clickable { onSelectTheme(option) }
-                                .padding(vertical = 8.dp)
-                                .testTag("reader_theme_${option.id}"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else fgColor.copy(alpha = 0.08f),
-                                modifier = Modifier.border(
-                                    width = if (selected) 1.dp else 0.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    shape = RoundedCornerShape(50),
-                                ),
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (article != null) {
+                                IconButton(
+                                    onClick = onListen,
+                                    modifier = Modifier.testTag("reader_listen_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.VolumeUp,
+                                        contentDescription = stringResource(R.string.listen_action),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.testTag("reader_close_button"),
                             ) {
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else fgColor,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.action_close),
+                                    tint = fgColor,
                                 )
                             }
                         }
                     }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = if (readerFont == ReaderFont.SERIF) "Serif" else "Sans",
-                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = fontFamily),
-                        color = fgColor,
+
+                    // Reader customization strip (Theme, Font, Size)
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                onSelectFont(if (readerFont == ReaderFont.SANS) ReaderFont.SERIF else ReaderFont.SANS)
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, end = 8.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ReaderTheme.entries.forEach { option ->
+                                val selected = option == readerTheme
+                                val interaction = remember { MutableInteractionSource() }
+                                val chipBg by animateColorAsState(
+                                    targetValue = if (selected) {
+                                        Color.Transparent
+                                    } else {
+                                        fgColor.copy(alpha = 0.08f)
+                                    },
+                                    animationSpec = colorSpec,
+                                    label = "readerThemeChipBg",
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .height(NoiruseSpacing.minTouchTarget)
+                                        .clickable(
+                                            interactionSource = interaction,
+                                            indication = null,
+                                            role = Role.RadioButton,
+                                            onClick = { onSelectTheme(option) },
+                                        )
+                                        .liquidPress(interaction, pressedScale = 0.94f)
+                                        .testTag("reader_theme_${option.id}"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .height(34.dp)
+                                            .clip(NoiruseRadius.Pill)
+                                            .then(
+                                                if (selected) {
+                                                    Modifier.background(NoiruseGradients.badgeBlue)
+                                                } else {
+                                                    Modifier.background(chipBg)
+                                                },
+                                            )
+                                            .border(
+                                                width = if (selected) 0.75.dp else 0.5.dp,
+                                                color = if (selected) {
+                                                    Color.White.copy(alpha = 0.55f)
+                                                } else {
+                                                    fgColor.copy(alpha = 0.14f)
+                                                },
+                                                shape = NoiruseRadius.Pill,
+                                            )
+                                            .padding(horizontal = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = option.label,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            ),
+                                            color = if (selected) Color.White else fgColor,
+                                        )
+                                    }
+                                }
                             }
-                            .padding(horizontal = 10.dp, vertical = 12.dp)
-                            .testTag("reader_font_toggle"),
-                    )
-                    Text(
-                        text = "A-",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = fgColor,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onAdjustScale((fontScale - 0.1f).coerceAtLeast(0.85f)) }
-                            .padding(horizontal = 10.dp, vertical = 12.dp)
-                            .testTag("reader_size_down"),
-                    )
-                    Text(
-                        text = "A+",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = fgColor,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onAdjustScale((fontScale + 0.1f).coerceAtMost(1.6f)) }
-                            .padding(horizontal = 10.dp, vertical = 12.dp)
-                            .testTag("reader_size_up"),
-                    )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            ReaderStepPill(
+                                label = if (readerFont == ReaderFont.SERIF) "Serif" else "Sans",
+                                fgColor = fgColor,
+                                fontFamily = fontFamily,
+                                onClick = {
+                                    onSelectFont(if (readerFont == ReaderFont.SANS) ReaderFont.SERIF else ReaderFont.SANS)
+                                },
+                                modifier = Modifier.testTag("reader_font_toggle"),
+                            )
+                            ReaderStepPill(
+                                label = "A-",
+                                fgColor = fgColor,
+                                onClick = { onAdjustScale((fontScale - 0.1f).coerceAtLeast(0.85f)) },
+                                modifier = Modifier.testTag("reader_size_down"),
+                            )
+                            ReaderStepPill(
+                                label = "A+",
+                                fgColor = fgColor,
+                                onClick = { onAdjustScale((fontScale + 0.1f).coerceAtMost(1.6f)) },
+                                modifier = Modifier.testTag("reader_size_up"),
+                            )
+                        }
+                    }
                 }
             }
 
-            HorizontalDivider(color = fgColor.copy(alpha = 0.08f))
-
             if (isLoading || article == null) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.reader_loading),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = mutedColor,
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 680.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            NoiruseGlassCircularLoader(
+                                size = 18.dp,
+                                strokeWidth = 2.2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = stringResource(R.string.reader_loading),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = mutedColor,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        // Title shimmer
+                        NoiruseShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.32f)
+                                .height(12.dp),
+                            shape = NoiruseRadius.Pill,
+                            baseColor = shimmerBase,
+                            highlightColor = shimmerHighlight,
                         )
+                        NoiruseShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.92f)
+                                .height(26.dp),
+                            shape = NoiruseRadius.Micro,
+                            baseColor = shimmerBase,
+                            highlightColor = shimmerHighlight,
+                        )
+                        NoiruseShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.68f)
+                                .height(26.dp),
+                            shape = NoiruseRadius.Micro,
+                            baseColor = shimmerBase,
+                            highlightColor = shimmerHighlight,
+                        )
+                        NoiruseShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.45f)
+                                .height(14.dp),
+                            shape = NoiruseRadius.Pill,
+                            baseColor = shimmerBase,
+                            highlightColor = shimmerHighlight,
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        // Staggered paragraph lines
+                        listOf(1f, 0.96f, 0.90f, 0.72f, 1f, 0.93f, 0.85f, 0.60f).forEach { fraction ->
+                            NoiruseShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(fraction)
+                                    .height(15.dp),
+                                shape = NoiruseRadius.Pill,
+                                baseColor = shimmerBase,
+                                highlightColor = shimmerHighlight,
+                            )
+                        }
                     }
                 }
             } else {
@@ -286,7 +398,7 @@ fun ReaderOverlay(
                                 ReaderBlockKind.QUOTE -> Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(fgColor.copy(alpha = 0.05f), RoundedCornerShape(10.dp))
+                                        .background(fgColor.copy(alpha = 0.05f), NoiruseRadius.Inner)
                                         .padding(12.dp),
                                 ) {
                                     Box(
@@ -340,3 +452,48 @@ fun ReaderOverlay(
         }
     }
 }
+
+@Composable
+private fun ReaderStepPill(
+    label: String,
+    fgColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    fontFamily: FontFamily? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .height(NoiruseSpacing.minTouchTarget)
+            .clip(NoiruseRadius.Pill)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .liquidPress(interaction, pressedScale = 0.92f)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .height(34.dp)
+                .clip(NoiruseRadius.Pill)
+                .background(fgColor.copy(alpha = 0.08f))
+                .border(0.5.dp, fgColor.copy(alpha = 0.14f), NoiruseRadius.Pill)
+                .padding(horizontal = 9.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = fontFamily ?: MaterialTheme.typography.labelMedium.fontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = fgColor,
+            )
+        }
+    }
+}
+

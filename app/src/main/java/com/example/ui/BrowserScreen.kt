@@ -58,6 +58,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +72,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -106,9 +108,11 @@ import com.example.ui.components.HideModeFloatingBar
 import com.example.ui.components.LibrarySheet
 import com.example.ui.components.LinkPreviewSheet
 import com.example.ui.components.LiquidGlassSurface
+import com.example.ui.components.LocalNoiruseMatchedGeometry
 import com.example.ui.components.ListenMiniBar
 import com.example.ui.components.MoreMenuPopup
 import com.example.ui.components.NoiruseGlassPillButton
+import com.example.ui.components.NoiruseMatchedGeometryState
 import com.example.ui.components.PrivacyReportSheet
 import com.example.ui.components.PrivateLockOverlay
 import com.example.ui.components.ProfilesSheet
@@ -131,7 +135,9 @@ import com.example.ui.components.UndoTabClosedBanner
 import com.example.ui.components.WebErrorOverlay
 import androidx.compose.foundation.layout.statusBars
 import com.example.data.ThemeMode
+import com.example.ui.theme.LocalNoiruseReduceMotion
 import com.example.ui.theme.NoiruseMotion
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.PrivateLockHelper
 import com.example.util.SegmentedDownloadEngine
@@ -149,6 +155,7 @@ fun BrowserScreen(
     val context = LocalContext.current
     val view = LocalView.current
     val glass = NoiruseThemeTokens.glass
+    val reduceMotion = LocalNoiruseReduceMotion.current
     val activeTab = uiState.activeTab
 
     // Enter landscape + immersive mode whenever HTML5 fullscreen video is active
@@ -376,16 +383,83 @@ fun BrowserScreen(
         mutableStateOf(pageMenuPrefs.getStringSet("hidden_actions", emptySet())?.toSet() ?: emptySet())
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                scaleX = launchScale.value
-                scaleY = launchScale.value
-                alpha = launchAlpha.value
-            }
-            .background(bottomPageColor),
-    ) {
+    val matchedGeometry = remember { NoiruseMatchedGeometryState() }
+
+    val anySheetOpen = uiState.isGroupsSheetOpen ||
+        uiState.isRecentlyClosedSheetOpen ||
+        uiState.isLibrarySheetOpen ||
+        uiState.isPageMenuSheetOpen ||
+        uiState.isCustomizeStartOpen ||
+        uiState.isPrivacyReportOpen ||
+        uiState.isSitePermissionsOpen ||
+        uiState.isClearDataOpen ||
+        uiState.isTranslateSheetOpen ||
+        uiState.isDownloadsSheetOpen ||
+        uiState.isProfilesSheetOpen ||
+        uiState.isAutofillSheetOpen ||
+        uiState.isSettingsSheetOpen ||
+        uiState.linkPreview != null
+    val targetRecessScale = when {
+        reduceMotion -> 1f
+        uiState.isTabGridOpen -> 0.92f
+        anySheetOpen -> 0.94f
+        else -> 1f
+    }
+    val targetRecessCorner = when {
+        reduceMotion -> 0.dp
+        uiState.isTabGridOpen -> 28.dp
+        anySheetOpen -> 24.dp
+        else -> 0.dp
+    }
+    val targetRecessAlpha = when {
+        reduceMotion -> 1f
+        uiState.isTabGridOpen -> 0.84f
+        anySheetOpen -> 0.92f
+        else -> 1f
+    }
+    val recessScale by animateFloatAsState(
+        targetValue = targetRecessScale,
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sheetSpring()),
+        label = "recessScale",
+    )
+    val recessCorner by animateDpAsState(
+        targetValue = targetRecessCorner,
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sheetSpring()),
+        label = "recessCorner",
+    )
+    val recessAlpha by animateFloatAsState(
+        targetValue = targetRecessAlpha,
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sheetSpring()),
+        label = "recessAlpha",
+    )
+
+    CompositionLocalProvider(LocalNoiruseMatchedGeometry provides matchedGeometry) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .onSizeChanged { matchedGeometry.rootSize = it }
+                .graphicsLayer {
+                    scaleX = launchScale.value
+                    scaleY = launchScale.value
+                    alpha = launchAlpha.value
+                }
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+        // Recessed background stack container (flat 2D scale/clip/alpha so AndroidView WebView stays artifact-free)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = recessScale
+                    scaleY = recessScale
+                    alpha = recessAlpha
+                    if (recessCorner > 0.5.dp) {
+                        shape = RoundedCornerShape(recessCorner)
+                        clip = true
+                    }
+                }
+                .background(bottomPageColor),
+        ) {
         val error = uiState.pageError
         when {
             uiState.isRestoring -> {
@@ -393,7 +467,10 @@ fun BrowserScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    com.example.ui.components.NoiruseGlassCircularLoader(
+                        size = 30.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
 
@@ -499,13 +576,16 @@ fun BrowserScreen(
                     )
                 }
 
-                // Safari-style left/right edge swipe navigation
+                // Safari-style left/right edge swipe navigation with cached history bitmap previews
                 if (!anyOverlayOpen) {
                     EdgeSwipeBackForwardOverlay(
                         canGoBack = uiState.canGoBack,
                         canGoForward = uiState.canGoForward,
                         onBack = viewModel::goBack,
                         onForward = viewModel::goForward,
+                        backPreviewProvider = viewModel::getBackPreview,
+                        forwardPreviewProvider = viewModel::getForwardPreview,
+                        onPreparePreview = viewModel::captureCurrentHistorySnapshot,
                         modifier = Modifier
                             .fillMaxSize()
                             .statusBarsPadding(),
@@ -513,6 +593,7 @@ fun BrowserScreen(
                 }
             }
         }
+        } // end recessed background stack container
 
         // Top floating status pill (offline alert / slow page notice)
         if (!uiState.isTabGridOpen && !isPrivateLocked) {
@@ -549,15 +630,15 @@ fun BrowserScreen(
         // Honest Google Sign-In Custom Tab banner (no UA spoofing)
         AnimatedVisibility(
             visible = uiState.showGoogleSignInBanner && !uiState.isTabGridOpen && !isPrivateLocked,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.bannerEnter(reduceMotion),
+            exit = NoiruseMotion.bannerExit(reduceMotion),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             LiquidGlassSurface(
-                shape = RoundedCornerShape(22.dp),
+                shape = NoiruseRadius.Card,
                 tier = com.example.ui.components.GlassTier.MENU,
                 elevation = 16.dp,
                 borderHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
@@ -625,8 +706,8 @@ fun BrowserScreen(
         // Soft scrim when editing address bar so tapping outside cancels cleanly
         AnimatedVisibility(
             visible = uiState.isAddressEditing && !uiState.isTabGridOpen && !isPrivateLocked,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring())),
+            exit = fadeOut(NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.exitSpring())),
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(
@@ -656,8 +737,8 @@ fun BrowserScreen(
         // Single floating iOS-Safari-style Liquid Glass bottom bar
         AnimatedVisibility(
             visible = showBottomBar,
-            enter = fadeIn(NoiruseMotion.sharedSpring()),
-            exit = fadeOut(NoiruseMotion.exitSpring()),
+            enter = NoiruseMotion.floatingBarEnter(reduceMotion),
+            exit = NoiruseMotion.floatingBarExit(reduceMotion),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             FloatingBottomBar(
@@ -685,22 +766,22 @@ fun BrowserScreen(
                 !isPrivateLocked &&
                 !uiState.isHideModeActive &&
                 !hideBarForPageInput,
-            enter = fadeIn(NoiruseMotion.sharedSpring()),
-            exit = fadeOut(NoiruseMotion.exitSpring()),
+            enter = NoiruseMotion.floatingBarEnter(reduceMotion),
+            exit = NoiruseMotion.floatingBarExit(reduceMotion),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 8.dp),
         ) {
-            val fg = if (bottomPageColor.luminance() < 0.45f) Color.White else Color(0xFF10131A)
+            val fg = if (bottomPageColor.luminance() < 0.45f) Color.White else com.example.ui.theme.NoiruseSurfaceTokens.onLightPageInk()
             LiquidGlassSurface(
-                shape = RoundedCornerShape(50),
+                shape = NoiruseRadius.Pill,
                 pageTintColor = pageTintColor,
                 elevation = 10.dp,
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .height(48.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(NoiruseRadius.Pill)
                     .clickable(role = Role.Button, onClick = viewModel::showToolbarManually)
                     .testTag("restore_toolbar_pill"),
             ) {
@@ -754,8 +835,14 @@ fun BrowserScreen(
             onMoveTabToGroup = viewModel::moveTabToGroup,
             onOpenGroupsSheet = viewModel::openGroupsSheet,
             onOpenRecentlyClosed = viewModel::openRecentlyClosedSheet,
-            onNewTab = { viewModel.createNewTab(openAddressEditor = true) },
-            onCloseAll = viewModel::closeAllTabs,
+            onNewTab = {
+                matchedGeometry.activeTabCardRect = null
+                viewModel.createNewTab(openAddressEditor = true)
+            },
+            onCloseAll = {
+                matchedGeometry.activeTabCardRect = null
+                viewModel.closeAllTabs()
+            },
             onDone = viewModel::closeTabGrid,
             isPrivateMode = uiState.isPrivateMode,
             privateLockEnabled = uiState.privacySettings.privateLockEnabled,
@@ -766,8 +853,8 @@ fun BrowserScreen(
         // Tab Groups sheet
         AnimatedVisibility(
             visible = uiState.isGroupsSheetOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             TabGroupsSheet(
@@ -787,8 +874,8 @@ fun BrowserScreen(
         // Recently Closed tabs sheet
         AnimatedVisibility(
             visible = uiState.isRecentlyClosedSheetOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             RecentlyClosedSheet(
@@ -803,8 +890,8 @@ fun BrowserScreen(
         // Start Page Customize sheet
         AnimatedVisibility(
             visible = uiState.isCustomizeStartOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             StartPageCustomizeSheet(
@@ -984,8 +1071,8 @@ fun BrowserScreen(
         // Privacy Report sheet (real tracker stats + live protection toggles)
         AnimatedVisibility(
             visible = uiState.isPrivacyReportOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             PrivacyReportSheet(
@@ -1011,8 +1098,8 @@ fun BrowserScreen(
         // Site Permissions sheet (per-site camera, mic, location, popup, tracker rules)
         AnimatedVisibility(
             visible = uiState.isSitePermissionsOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             SitePermissionsSheet(
@@ -1028,8 +1115,8 @@ fun BrowserScreen(
         // Clear Browsing Data sheet
         AnimatedVisibility(
             visible = uiState.isClearDataOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             ClearDataSheet(
@@ -1043,8 +1130,8 @@ fun BrowserScreen(
         val pendingPrompt = uiState.pendingSitePermission
         AnimatedVisibility(
             visible = pendingPrompt != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.dialogEnter(reduceMotion),
+            exit = NoiruseMotion.dialogExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             if (pendingPrompt != null) {
@@ -1081,8 +1168,8 @@ fun BrowserScreen(
         // Library sheet (Bookmarks, Reading List, History with search, Offline Pages)
         AnimatedVisibility(
             visible = uiState.isLibrarySheetOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             LibrarySheet(
@@ -1114,8 +1201,8 @@ fun BrowserScreen(
         val previewTarget = uiState.linkPreview
         AnimatedVisibility(
             visible = previewTarget != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             if (previewTarget != null) {
@@ -1141,8 +1228,8 @@ fun BrowserScreen(
         // Phase 5: Native Reader View
         AnimatedVisibility(
             visible = uiState.isReaderOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.overlayEnter(reduceMotion),
+            exit = NoiruseMotion.overlayExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             ReaderOverlay(
@@ -1163,8 +1250,8 @@ fun BrowserScreen(
         // Phase 5: Floating Listen (Text-to-Speech) mini player
         AnimatedVisibility(
             visible = uiState.speechState.isActive && !uiState.isTabGridOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.floatingBarEnter(reduceMotion),
+            exit = NoiruseMotion.floatingBarExit(reduceMotion),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -1181,8 +1268,8 @@ fun BrowserScreen(
         // Phase 5: Floating Find in Page bar
         AnimatedVisibility(
             visible = uiState.isFindInPageOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.floatingBarEnter(reduceMotion),
+            exit = NoiruseMotion.floatingBarExit(reduceMotion),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -1202,8 +1289,8 @@ fun BrowserScreen(
         // Phase 5: Translate sheet
         AnimatedVisibility(
             visible = uiState.isTranslateSheetOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             TranslateSheet(
@@ -1218,8 +1305,8 @@ fun BrowserScreen(
         // Phase 5: Downloads sheet
         AnimatedVisibility(
             visible = uiState.isDownloadsSheetOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             DownloadsSheet(
@@ -1240,8 +1327,8 @@ fun BrowserScreen(
         // Phase 5: Profiles sheet
         AnimatedVisibility(
             visible = uiState.isProfilesSheetOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             ProfilesSheet(
@@ -1258,8 +1345,8 @@ fun BrowserScreen(
         // Phase 5: Autofill & Passkeys sheet
         AnimatedVisibility(
             visible = uiState.isAutofillSheetOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             AutofillVaultSheet(
@@ -1277,8 +1364,8 @@ fun BrowserScreen(
         // Phase 5: Unified Settings sheet
         AnimatedVisibility(
             visible = uiState.isSettingsSheetOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = NoiruseMotion.sheetEnter(reduceMotion),
+            exit = NoiruseMotion.sheetExit(reduceMotion),
             modifier = Modifier.fillMaxSize(),
         ) {
             SettingsSheet(
@@ -1374,6 +1461,7 @@ fun BrowserScreen(
             }
         }
     }
+    }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -1403,7 +1491,10 @@ private fun ActiveWebViewHost(
             modifier = modifier.background(Color(containerBg)),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            com.example.ui.components.NoiruseGlassCircularLoader(
+                size = 28.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     } else {
         AndroidView(

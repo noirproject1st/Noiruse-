@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -29,8 +30,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,8 +44,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -67,6 +68,7 @@ import com.example.data.BookmarkEntity
 import com.example.data.HistoryEntryEntity
 import com.example.data.StartWallpaper
 import com.example.data.ThemeMode
+import com.example.ui.theme.LocalNoiruseReduceMotion
 import com.example.ui.theme.NoiruseElevation
 import com.example.ui.theme.NoiruseGradients
 import com.example.ui.theme.NoiruseRadius
@@ -107,8 +109,14 @@ fun StartPageView(
     modifier: Modifier = Modifier,
 ) {
     val glass = NoiruseThemeTokens.glass
+    val reduceMotion = LocalNoiruseReduceMotion.current
+    val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val hazeState = rememberHazeState()
+    val listState = rememberLazyListState()
+    val tiltParallax by rememberTiltParallaxOffset(enabled = !reduceMotion)
+    val maxTiltShiftPx = with(density) { 12.dp.toPx() }
+    val maxScrollShiftPx = with(density) { 48.dp.toPx() }
     var showAddFavoriteDialog by remember { mutableStateOf(false) }
 
     val defaultBackdropRes = if (glass.isDark) {
@@ -154,9 +162,20 @@ fun StartPageView(
             .background(MaterialTheme.colorScheme.background),
     ) {
         // Wallpaper + subtle readability gradient marked as the Haze blur source.
+        // Overscan + render-phase scroll & tilt parallax keep edges sealed at 60/120Hz.
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    if (!reduceMotion) {
+                        val approxScrollPx = (listState.firstVisibleItemIndex * 220f + listState.firstVisibleItemScrollOffset)
+                        val scrollShift = (-approxScrollPx * 0.14f).coerceIn(-maxScrollShiftPx, 0f)
+                        scaleX = 1.09f
+                        scaleY = 1.09f
+                        translationX = tiltParallax.x * maxTiltShiftPx
+                        translationY = scrollShift + (tiltParallax.y * maxTiltShiftPx)
+                    }
+                }
                 .hazeSource(state = hazeState),
         ) {
             if (wallpaperModel != null) {
@@ -247,6 +266,7 @@ fun StartPageView(
 
         CompositionLocalProvider(LocalNoiruseHazeState provides hazeState) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
@@ -267,7 +287,19 @@ fun StartPageView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 600.dp)
-                            .staggeredAppear(index = 0),
+                            .staggeredAppear(index = 0)
+                            .graphicsLayer {
+                                if (!reduceMotion) {
+                                    val headerScroll = if (listState.firstVisibleItemIndex == 0) {
+                                        listState.firstVisibleItemScrollOffset.toFloat()
+                                    } else {
+                                        260f
+                                    }
+                                    translationY = headerScroll * 0.18f - (tiltParallax.y * maxTiltShiftPx * 0.25f)
+                                    translationX = -tiltParallax.x * maxTiltShiftPx * 0.25f
+                                    alpha = (1f - (headerScroll / 220f)).coerceIn(0.25f, 1f)
+                                }
+                            },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -761,13 +793,14 @@ private fun FavoriteTile(
                 textAlign = TextAlign.Center,
             )
         }
-        DropdownMenu(
+        NoiruseGlassDropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
         ) {
-            DropdownMenuItem(
-                text = { Text(removeLabel) },
-                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
+            NoiruseGlassDropdownItem(
+                text = removeLabel,
+                leadingIcon = Icons.Rounded.Close,
+                destructive = true,
                 onClick = {
                     menuOpen = false
                     onRemove()
@@ -786,7 +819,7 @@ private fun AddFavoriteTile(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(NoiruseRadius.Tile)
             .liquidPress(interaction, pressedScale = 0.90f)
             .clickable(
                 interactionSource = interaction,
@@ -796,7 +829,7 @@ private fun AddFavoriteTile(
             .testTag("start_add_favorite_button"),
     ) {
         LiquidGlassSurface(
-            shape = RoundedCornerShape(18.dp),
+            shape = NoiruseRadius.Tile,
             elevation = 6.dp,
             modifier = Modifier.size(60.dp),
         ) {

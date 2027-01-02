@@ -1,10 +1,17 @@
 package com.example.ui.theme
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -75,6 +82,96 @@ object NoiruseMotion {
     /** Returns an instant snap when Reduce Motion is enabled, else [spec]. */
     fun <T> adaptive(reduceMotion: Boolean, spec: FiniteAnimationSpec<T>): FiniteAnimationSpec<T> =
         if (reduceMotion) snap() else spec
+
+    /** Unified bottom sheet entrance: gentle spring rise + fade. */
+    fun sheetEnter(reduceMotion: Boolean): EnterTransition =
+        if (reduceMotion) {
+            fadeIn(animationSpec = snap())
+        } else {
+            fadeIn(animationSpec = sharedSpring()) +
+                slideInVertically(animationSpec = sheetSpring()) { it / 2 }
+        }
+
+    /** Unified bottom sheet exit: crisp non-bouncy slide down + fade. */
+    fun sheetExit(reduceMotion: Boolean): ExitTransition =
+        if (reduceMotion) {
+            fadeOut(animationSpec = snap())
+        } else {
+            fadeOut(animationSpec = exitSpring()) +
+                slideOutVertically(animationSpec = exitSpring()) { it / 2 }
+        }
+
+    /** Centered glass dialog entrance: subtle scale + fade. */
+    fun dialogEnter(reduceMotion: Boolean): EnterTransition =
+        if (reduceMotion) {
+            fadeIn(animationSpec = snap())
+        } else {
+            fadeIn(animationSpec = sharedSpring()) +
+                scaleIn(initialScale = 0.92f, animationSpec = sharedSpring())
+        }
+
+    /** Centered glass dialog exit: subtle shrink + fade. */
+    fun dialogExit(reduceMotion: Boolean): ExitTransition =
+        if (reduceMotion) {
+            fadeOut(animationSpec = snap())
+        } else {
+            fadeOut(animationSpec = exitSpring()) +
+                scaleOut(targetScale = 0.94f, animationSpec = exitSpring())
+        }
+
+    /** Top floating banner entrance: slide down from top + fade. */
+    fun bannerEnter(reduceMotion: Boolean): EnterTransition =
+        if (reduceMotion) {
+            fadeIn(animationSpec = snap())
+        } else {
+            fadeIn(animationSpec = sharedSpring()) +
+                slideInVertically(animationSpec = sharedSpring()) { -it }
+        }
+
+    /** Top floating banner exit: slide up + fade. */
+    fun bannerExit(reduceMotion: Boolean): ExitTransition =
+        if (reduceMotion) {
+            fadeOut(animationSpec = snap())
+        } else {
+            fadeOut(animationSpec = exitSpring()) +
+                slideOutVertically(animationSpec = exitSpring()) { -it }
+        }
+
+    /** Bottom floating bar/mini-player entrance: subtle lift + fade. */
+    fun floatingBarEnter(reduceMotion: Boolean): EnterTransition =
+        if (reduceMotion) {
+            fadeIn(animationSpec = snap())
+        } else {
+            fadeIn(animationSpec = sharedSpring()) +
+                slideInVertically(animationSpec = sharedSpring()) { it / 2 }
+        }
+
+    /** Bottom floating bar/mini-player exit: subtle drop + fade. */
+    fun floatingBarExit(reduceMotion: Boolean): ExitTransition =
+        if (reduceMotion) {
+            fadeOut(animationSpec = snap())
+        } else {
+            fadeOut(animationSpec = exitSpring()) +
+                slideOutVertically(animationSpec = exitSpring()) { it / 2 }
+        }
+
+    /** Full-screen overlay (e.g. Reader Mode) entrance: gentle zoom + fade. */
+    fun overlayEnter(reduceMotion: Boolean): EnterTransition =
+        if (reduceMotion) {
+            fadeIn(animationSpec = snap())
+        } else {
+            fadeIn(animationSpec = sharedSpring()) +
+                scaleIn(initialScale = 0.97f, animationSpec = sheetSpring())
+        }
+
+    /** Full-screen overlay exit: crisp zoom out + fade. */
+    fun overlayExit(reduceMotion: Boolean): ExitTransition =
+        if (reduceMotion) {
+            fadeOut(animationSpec = snap())
+        } else {
+            fadeOut(animationSpec = exitSpring()) +
+                scaleOut(targetScale = 0.98f, animationSpec = exitSpring())
+        }
 }
 
 /**

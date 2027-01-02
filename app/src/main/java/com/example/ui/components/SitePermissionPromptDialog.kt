@@ -19,11 +19,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -116,12 +113,12 @@ fun SitePermissionPromptDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(NoiruseRadius.Inner)
                             .clickable { rememberChoice = !rememberChoice }
                             .padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(
+                        NoiruseGlassCheckbox(
                             checked = rememberChoice,
                             onCheckedChange = { rememberChoice = it },
                             modifier = Modifier.testTag("site_perm_remember_checkbox"),
@@ -140,26 +137,25 @@ fun SitePermissionPromptDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    OutlinedButton(
+                    NoiruseGlassPillButton(
+                        label = stringResource(R.string.site_perm_action_block),
                         onClick = { onBlock(rememberChoice) },
-                        shape = RoundedCornerShape(50),
+                        primary = false,
+                        outlined = true,
+                        fillWidth = true,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
                             .testTag("site_perm_block_button"),
-                    ) {
-                        Text(stringResource(R.string.site_perm_action_block))
-                    }
-                    Button(
+                    )
+                    NoiruseGlassPillButton(
+                        label = stringResource(R.string.site_perm_action_allow),
                         onClick = { onAllow(rememberChoice) },
-                        shape = RoundedCornerShape(50),
+                        primary = true,
+                        fillWidth = true,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
                             .testTag("site_perm_allow_button"),
-                    ) {
-                        Text(stringResource(R.string.site_perm_action_allow))
-                    }
+                    )
                 }
             }
         }

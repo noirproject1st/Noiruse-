@@ -823,6 +823,21 @@ class BrowserViewModel(
         webViewManager.goForward(activeId)
     }
 
+    fun getBackPreview(): WebViewManager.HistoryPreviewTarget? {
+        val activeId = _uiState.value.currentActiveTabId ?: return null
+        return webViewManager.getBackPreview(activeId)
+    }
+
+    fun getForwardPreview(): WebViewManager.HistoryPreviewTarget? {
+        val activeId = _uiState.value.currentActiveTabId ?: return null
+        return webViewManager.getForwardPreview(activeId)
+    }
+
+    fun captureCurrentHistorySnapshot() {
+        val activeId = _uiState.value.currentActiveTabId ?: return
+        webViewManager.captureHistorySnapshot(activeId)
+    }
+
     fun reloadOrStop() {
         val activeTab = _uiState.value.activeTab ?: return
         if (_uiState.value.isLoading) {

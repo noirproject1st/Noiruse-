@@ -25,15 +25,11 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Password
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,14 +68,12 @@ fun AutofillVaultSheet(
     val systemStatus = remember(context) { AutofillSystemHelper.getStatus(context) }
     var showAddDialog by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = modifier
-            .background(glass.glassScrim)
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    DraggableGlassSheetScrim(
+        onDismiss = onDismiss,
+        modifier = modifier,
+    ) { dragModifier ->
         LiquidGlassSurface(
-            modifier = Modifier
+            modifier = dragModifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .heightIn(max = 600.dp)
@@ -91,7 +85,12 @@ fun AutofillVaultSheet(
             tier = GlassTier.SHEET,
             elevation = NoiruseElevation.sheet,
         ) {
-            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+                SheetGrabHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 10.dp),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -127,7 +126,7 @@ fun AutofillVaultSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(glass.glassFillInput, RoundedCornerShape(18.dp))
+                                .background(glass.glassFillInput, NoiruseRadius.Tile)
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -163,14 +162,21 @@ fun AutofillVaultSheet(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            OutlinedButton(
+                            NoiruseGlassPillButton(
+                                label = stringResource(R.string.autofill_open_settings),
                                 onClick = { AutofillSystemHelper.openSystemAutofillSettings(context) },
+                                primary = false,
+                                outlined = true,
+                                leadingContent = {
+                                    Icon(
+                                        Icons.Rounded.OpenInNew,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
                                 modifier = Modifier.testTag("autofill_open_system_settings"),
-                            ) {
-                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.autofill_open_settings))
-                            }
+                            )
                         }
                     }
 
@@ -185,14 +191,11 @@ fun AutofillVaultSheet(
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
-                            TextButton(
+                            NoiruseGlassTextButton(
+                                label = stringResource(R.string.autofill_add_login),
                                 onClick = { showAddDialog = true },
                                 modifier = Modifier.testTag("autofill_add_button"),
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(R.string.autofill_add_login))
-                            }
+                            )
                         }
                         Text(
                             text = stringResource(R.string.autofill_vault_note),
@@ -246,12 +249,12 @@ fun AutofillVaultSheet(
                                     )
                                 }
                                 if (matchesActive) {
-                                    Button(
+                                    NoiruseGlassPillButton(
+                                        label = stringResource(R.string.autofill_fill_action),
                                         onClick = { onFillLogin(login) },
+                                        primary = true,
                                         modifier = Modifier.testTag("login_fill_${login.id}"),
-                                    ) {
-                                        Text(stringResource(R.string.autofill_fill_action))
-                                    }
+                                    )
                                 }
                                 IconButton(
                                     onClick = { onDeleteLogin(login.id) },
@@ -276,53 +279,57 @@ fun AutofillVaultSheet(
         var username by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
 
-        AlertDialog(
+        NoiruseGlassDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text(stringResource(R.string.autofill_add_login)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = host,
-                        onValueChange = { host = it },
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.autofill_host_hint)) },
-                        modifier = Modifier.fillMaxWidth().testTag("autofill_host_input"),
-                    )
-                    OutlinedTextField(
-                        value = username,
-                        onValueChange = { username = it },
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.autofill_username_hint)) },
-                        modifier = Modifier.fillMaxWidth().testTag("autofill_username_input"),
-                    )
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        label = { Text(stringResource(R.string.autofill_password_hint)) },
-                        modifier = Modifier.fillMaxWidth().testTag("autofill_password_input"),
-                    )
-                }
-            },
+            title = stringResource(R.string.autofill_add_login),
             confirmButton = {
-                TextButton(
+                NoiruseGlassPillButton(
+                    label = stringResource(R.string.action_save),
                     onClick = {
                         if (host.isNotBlank() && username.isNotBlank() && password.isNotEmpty()) {
                             onSaveLogin(host.trim(), username.trim(), password)
                             showAddDialog = false
                         }
                     },
+                    primary = true,
+                    enabled = host.isNotBlank() && username.isNotBlank() && password.isNotEmpty(),
                     modifier = Modifier.testTag("autofill_save_confirm"),
-                ) {
-                    Text(stringResource(R.string.action_save))
-                }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+                NoiruseGlassTextButton(
+                    label = stringResource(R.string.action_cancel),
+                    onClick = { showAddDialog = false },
+                )
             },
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { host = it },
+                    singleLine = true,
+                    shape = NoiruseRadius.Control,
+                    label = { Text(stringResource(R.string.autofill_host_hint)) },
+                    modifier = Modifier.fillMaxWidth().testTag("autofill_host_input"),
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    singleLine = true,
+                    shape = NoiruseRadius.Control,
+                    label = { Text(stringResource(R.string.autofill_username_hint)) },
+                    modifier = Modifier.fillMaxWidth().testTag("autofill_username_input"),
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    singleLine = true,
+                    shape = NoiruseRadius.Control,
+                    visualTransformation = PasswordVisualTransformation(),
+                    label = { Text(stringResource(R.string.autofill_password_hint)) },
+                    modifier = Modifier.fillMaxWidth().testTag("autofill_password_input"),
+                )
+            }
+        }
     }
 }

@@ -32,8 +32,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,13 +50,10 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Tab
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +82,7 @@ import coil.request.ImageRequest
 import com.example.R
 import com.example.data.TabEntity
 import com.example.data.TabGroupEntity
+import com.example.ui.theme.LocalNoiruseReduceMotion
 import com.example.ui.theme.NoiruseMotion
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.UrlResolver
@@ -118,22 +118,30 @@ fun TabGridOverlay(
     modifier: Modifier = Modifier,
 ) {
     val glass = NoiruseThemeTokens.glass
+    val reduceMotion = LocalNoiruseReduceMotion.current
+    val matchedGeometry = LocalNoiruseMatchedGeometry.current
     val haptics = LocalHapticFeedback.current
     val pinnedTabs = remember(tabs) { tabs.filter { it.isPinned } }
     val regularTabs = remember(tabs) { tabs.filter { !it.isPinned } }
     val hasUnpinnedTabs = regularTabs.isNotEmpty()
+    val cardOrigin = transformOriginForAnchor(
+        anchor = matchedGeometry?.activeTabCardRect,
+        containerSize = matchedGeometry?.rootSize ?: androidx.compose.ui.unit.IntSize.Zero,
+    )
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(NoiruseMotion.sharedSpring()) +
+        enter = fadeIn(NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring())) +
             scaleIn(
-                initialScale = 1.08f,
-                animationSpec = NoiruseMotion.sharedSpring(),
+                initialScale = if (reduceMotion) 1f else 0.90f,
+                transformOrigin = cardOrigin,
+                animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring()),
             ),
-        exit = fadeOut(NoiruseMotion.exitSpring()) +
+        exit = fadeOut(NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.exitSpring())) +
             scaleOut(
-                targetScale = 1.05f,
-                animationSpec = NoiruseMotion.exitSpring(),
+                targetScale = if (reduceMotion) 1f else 0.88f,
+                transformOrigin = cardOrigin,
+                animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.exitSpring()),
             ),
         modifier = modifier.fillMaxSize(),
     ) {
@@ -386,7 +394,9 @@ fun TabGridOverlay(
                             maxWidth >= 600.dp -> 3
                             else -> 2
                         }
+                        val gridState = rememberLazyGridState()
                         LazyVerticalGrid(
+                            state = gridState,
                             columns = GridCells.Fixed(columns),
                             contentPadding = PaddingValues(
                                 start = 16.dp,
@@ -437,6 +447,7 @@ fun TabGridOverlay(
                                     isPrivateMode = isPrivateMode,
                                     thumbnailFile = thumbFile,
                                     thumbnailsVersion = thumbnailsVersion,
+                                    gridState = gridState,
                                     onClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onSelectTab(tab.id)
@@ -487,28 +498,19 @@ fun TabGridOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        TextButton(
+                        NoiruseGlassTextButton(
+                            label = stringResource(
+                                if (isPrivateMode) R.string.private_close_all else R.string.nav_close_all_tabs,
+                            ),
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onCloseAll()
                             },
                             enabled = hasUnpinnedTabs,
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("close_all_tabs_button"),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    if (isPrivateMode) R.string.private_close_all else R.string.nav_close_all_tabs,
-                                ),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (hasUnpinnedTabs) {
-                                    glass.dangerTint
-                                } else {
-                                    glass.iconDisabled
-                                },
-                            )
-                        }
+                            destructive = hasUnpinnedTabs,
+                            tint = glass.iconDisabled,
+                            modifier = Modifier.testTag("close_all_tabs_button"),
+                        )
 
                         IconButton(
                             onClick = {
@@ -533,23 +535,14 @@ fun TabGridOverlay(
                             }
                         }
 
-                        TextButton(
+                        NoiruseGlassTextButton(
+                            label = stringResource(R.string.nav_done),
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onDone()
                             },
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("tab_grid_done_button"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.nav_done),
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                            modifier = Modifier.testTag("tab_grid_done_button"),
+                        )
                     }
                 }
             }
@@ -657,21 +650,22 @@ private fun PinnedTabsStrip(
                         }
                     }
 
-                    DropdownMenu(
+                    NoiruseGlassDropdownMenu(
                         expanded = menuOpen,
                         onDismissRequest = { menuOpen = false },
                     ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_unpin_tab)) },
-                            leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
+                        NoiruseGlassDropdownItem(
+                            text = stringResource(R.string.action_unpin_tab),
+                            leadingIcon = Icons.Rounded.PushPin,
                             onClick = {
                                 menuOpen = false
                                 onUnpin(tab.id)
                             },
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.nav_close_tab)) },
-                            leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
+                        NoiruseGlassDropdownItem(
+                            text = stringResource(R.string.nav_close_tab),
+                            leadingIcon = Icons.Rounded.Close,
+                            destructive = true,
                             onClick = {
                                 menuOpen = false
                                 onClose(tab.id)
@@ -693,6 +687,7 @@ private fun TabPreviewCard(
     isPrivateMode: Boolean,
     thumbnailFile: File,
     thumbnailsVersion: Int,
+    gridState: LazyGridState,
     onClick: () -> Unit,
     onClose: () -> Unit,
     onTogglePin: () -> Unit,
@@ -700,6 +695,9 @@ private fun TabPreviewCard(
     modifier: Modifier = Modifier,
 ) {
     val glass = NoiruseThemeTokens.glass
+    val reduceMotion = LocalNoiruseReduceMotion.current
+    val matchedGeometry = LocalNoiruseMatchedGeometry.current
+    var cardBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val titleText = when {
         tab.title.isNotBlank() -> tab.title
         !tab.isBlank -> UrlResolver.displayHost(tab.url)
@@ -720,12 +718,35 @@ private fun TabPreviewCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .reportAnchorRect { rect ->
+                cardBounds = rect
+                if (isActive) matchedGeometry?.activeTabCardRect = rect
+            }
             .offset { IntOffset(offsetX.value.roundToInt(), 0) }
             .graphicsLayer {
                 alpha = 1f - (progress * 0.55f)
-                rotationZ = (offsetX.value / dismissThresholdPx) * 4.5f
+                if (!reduceMotion) {
+                    cameraDistance = 14f * density.density
+                    val layoutInfo = gridState.layoutInfo
+                    val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.key == tab.id }
+                    val normFromCenter = if (itemInfo != null && layoutInfo.viewportEndOffset > 0) {
+                        val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) * 0.5f
+                        val itemCenter = itemInfo.offset.y + itemInfo.size.height * 0.5f
+                        ((itemCenter - viewportCenter) / viewportCenter.coerceAtLeast(1f)).coerceIn(-1f, 1f)
+                    } else {
+                        0f
+                    }
+                    val scrollScale = 1f - (abs(normFromCenter) * 0.032f)
+                    val activeLift = if (isActive) 1.016f else 1f
+                    scaleX = scrollScale * activeLift
+                    scaleY = scrollScale * activeLift
+                    rotationX = -normFromCenter * 4.2f
+                    val swipeFraction = offsetX.value / dismissThresholdPx
+                    rotationY = swipeFraction * 13.5f
+                    rotationZ = swipeFraction * 4.5f
+                }
             }
-            .pointerInput(tab.id) {
+            .pointerInput(tab.id, reduceMotion) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
                         val current = offsetX.value
@@ -735,7 +756,7 @@ private fun TabPreviewCard(
                                 val target = if (current >= 0f) dismissTargetPx else -dismissTargetPx
                                 offsetX.animateTo(
                                     target,
-                                    spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
+                                    NoiruseMotion.adaptive(reduceMotion, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium)),
                                 )
                                 onClose()
                             }
@@ -743,7 +764,7 @@ private fun TabPreviewCard(
                             scope.launch {
                                 offsetX.animateTo(
                                     0f,
-                                    spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                                    NoiruseMotion.adaptive(reduceMotion, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)),
                                 )
                             }
                         }
@@ -752,7 +773,7 @@ private fun TabPreviewCard(
                         scope.launch {
                             offsetX.animateTo(
                                 0f,
-                                spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                                NoiruseMotion.adaptive(reduceMotion, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)),
                             )
                         }
                     },
@@ -770,11 +791,17 @@ private fun TabPreviewCard(
                 .fillMaxWidth()
                 .aspectRatio(0.76f)
                 .clip(com.example.ui.theme.NoiruseRadius.Card)
-                .clickable(role = Role.Button, onClick = onClick),
+                .clickable(
+                    role = Role.Button,
+                    onClick = {
+                        cardBounds?.let { matchedGeometry?.activeTabCardRect = it }
+                        onClick()
+                    },
+                ),
             shape = com.example.ui.theme.NoiruseRadius.Card,
             tier = GlassTier.SHEET,
             contourGlow = isActive,
-            elevation = if (isActive) 16.dp else 8.dp,
+            elevation = if (isActive) 18.dp else 8.dp,
             borderHighlightColor = if (isActive) MaterialTheme.colorScheme.primary else null,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -859,35 +886,25 @@ private fun TabPreviewCard(
                                 modifier = Modifier.size(16.dp),
                             )
                         }
-                        DropdownMenu(
+                        NoiruseGlassDropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
                         ) {
                             if (!isPrivateMode) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            stringResource(
-                                                if (tab.isPinned) R.string.action_unpin_tab else R.string.action_pin_tab,
-                                            ),
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(Icons.Rounded.PushPin, contentDescription = null)
-                                    },
+                                NoiruseGlassDropdownItem(
+                                    text = stringResource(
+                                        if (tab.isPinned) R.string.action_unpin_tab else R.string.action_pin_tab,
+                                    ),
+                                    leadingIcon = Icons.Rounded.PushPin,
                                     onClick = {
                                         menuExpanded = false
                                         onTogglePin()
                                     },
                                 )
                                 groups.filter { it.id != activeGroupId }.forEach { group ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text("${stringResource(R.string.action_move_to_group)}: ${group.name}")
-                                        },
-                                        leadingIcon = {
-                                            Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                                        },
+                                    NoiruseGlassDropdownItem(
+                                        text = "${stringResource(R.string.action_move_to_group)}: ${group.name}",
+                                        leadingIcon = Icons.Rounded.FolderOpen,
                                         onClick = {
                                             menuExpanded = false
                                             onMoveToGroup(group.id)
@@ -895,11 +912,10 @@ private fun TabPreviewCard(
                                     )
                                 }
                             }
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.nav_close_tab)) },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Close, contentDescription = null)
-                                },
+                            NoiruseGlassDropdownItem(
+                                text = stringResource(R.string.nav_close_tab),
+                                leadingIcon = Icons.Rounded.Close,
+                                destructive = true,
                                 onClick = {
                                     menuExpanded = false
                                     onClose()

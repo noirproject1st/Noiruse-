@@ -39,6 +39,7 @@ val NoiruseTealSoftLight = Color(0x1A0D9488)
 
 val NoiruseIndigo = Color(0xFF4F46E5)
 val NoiruseIndigoBright = Color(0xFF818CF8)
+val NoiruseAmber = Color(0xFFF59E0B)
 
 val NoiruseSecureGreenDark = Color(0xFF34D399)
 val NoiruseSecureGreenLight = Color(0xFF047857)

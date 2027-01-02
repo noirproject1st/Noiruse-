@@ -20,8 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,14 +48,12 @@ fun TranslateSheet(
     modifier: Modifier = Modifier,
 ) {
     val glass = NoiruseThemeTokens.glass
-    Box(
-        modifier = modifier
-            .background(glass.glassScrim)
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    DraggableGlassSheetScrim(
+        onDismiss = onDismiss,
+        modifier = modifier,
+    ) { dragModifier ->
         LiquidGlassSurface(
-            modifier = Modifier
+            modifier = dragModifier
                 .widthIn(max = 500.dp)
                 .fillMaxWidth()
                 .navigationBarsPadding()
@@ -70,9 +66,14 @@ fun TranslateSheet(
         ) {
             Column(
                 modifier = Modifier
-                    .padding(horizontal = 18.dp, vertical = 16.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
+                SheetGrabHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 10.dp),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -119,40 +120,36 @@ fun TranslateSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    FilledTonalButton(
+                    NoiruseGlassPillButton(
+                        label = "English",
                         onClick = { onTranslateOnDevice("en") },
+                        primary = false,
                         enabled = !isTranslating,
+                        fillWidth = true,
+                        leadingContent = if (isTranslating) {
+                            { NoiruseGlassCircularLoader(size = 16.dp, strokeWidth = 2.dp) }
+                        } else {
+                            null
+                        },
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
                             .testTag("translate_mlkit_en"),
-                    ) {
-                        if (isTranslating) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
-                        Text("English")
-                    }
-                    FilledTonalButton(
+                    )
+                    NoiruseGlassPillButton(
+                        label = "বাংলা",
                         onClick = { onTranslateOnDevice("bn") },
+                        primary = false,
                         enabled = !isTranslating,
+                        fillWidth = true,
+                        leadingContent = if (isTranslating) {
+                            { NoiruseGlassCircularLoader(size = 16.dp, strokeWidth = 2.dp) }
+                        } else {
+                            null
+                        },
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
                             .testTag("translate_mlkit_bn"),
-                    ) {
-                        if (isTranslating) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
-                        Text("বাংলা")
-                    }
+                    )
                 }
                 Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider(color = glass.glassDivider)
@@ -168,7 +165,7 @@ fun TranslateSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(NoiruseRadius.Inner)
                             .clickable { onSelectLanguage(lang.code) }
                             .padding(horizontal = 14.dp)
                             .testTag("translate_lang_${lang.code}"),

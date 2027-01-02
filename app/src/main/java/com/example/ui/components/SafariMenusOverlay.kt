@@ -74,15 +74,11 @@ import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -115,7 +111,9 @@ import com.example.R
 import com.example.browser.SitePermissionKind
 import com.example.data.SitePermissionEntity
 import com.example.data.ThemeMode
+import com.example.ui.theme.LocalNoiruseReduceMotion
 import com.example.ui.theme.NoiruseMotion
+import com.example.ui.theme.NoiruseRadius
 import com.example.ui.theme.NoiruseThemeTokens
 import com.example.util.ConnectionSecurityInfo
 import kotlinx.coroutines.launch
@@ -146,17 +144,23 @@ fun MoreMenuPopup(
     onCycleThemeMode: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = LocalNoiruseReduceMotion.current
     val morphProgress = remember { Animatable(if (visible) 1f else 0f) }
 
-    LaunchedEffect(visible) {
-        morphProgress.animateTo(
-            targetValue = if (visible) 1f else 0f,
-            animationSpec = if (visible) {
-                NoiruseMotion.sharedSpring()
-            } else {
-                NoiruseMotion.exitSpring()
-            },
-        )
+    LaunchedEffect(visible, reduceMotion) {
+        val target = if (visible) 1f else 0f
+        if (reduceMotion) {
+            morphProgress.snapTo(target)
+        } else {
+            morphProgress.animateTo(
+                targetValue = target,
+                animationSpec = if (visible) {
+                    NoiruseMotion.sharedSpring()
+                } else {
+                    NoiruseMotion.exitSpring()
+                },
+            )
+        }
     }
 
     val p = morphProgress.value.coerceIn(0f, 1.06f)
@@ -169,11 +173,24 @@ fun MoreMenuPopup(
     val clamped = p.coerceIn(0f, 1f)
     val isMorphSettled = (visible && p >= 0.99f) || (!visible && p <= 0.01f)
 
-    // Matches Piece 3 (right 50dp circle button sitting at end=10dp, bottom=6dp above nav bar)
-    val containerWidth = lerp(50.dp, 268.dp, p.coerceAtLeast(0f))
-    val containerHeight = lerp(50.dp, targetMenuHeightDp, p.coerceAtLeast(0f))
-    val cornerRadius = lerp(25.dp, 30.dp, clamped)
-    val endPad = lerp(10.dp, 12.dp, clamped)
+    // Matches live Piece 3 ("•••") bounds with safe fallback when unmeasured
+    val matchedGeometry = LocalNoiruseMatchedGeometry.current
+    val moreRect = matchedGeometry?.moreButtonRect
+    val rootSize = matchedGeometry?.rootSize
+    val originSizeDp = if (moreRect != null && moreRect.width > 0f) {
+        with(density) { moreRect.width.toDp() }.coerceIn(44.dp, 58.dp)
+    } else {
+        50.dp
+    }
+    val originEndDp = if (moreRect != null && rootSize != null && rootSize.width > 0) {
+        with(density) { (rootSize.width - moreRect.right).toDp() }.coerceIn(6.dp, 80.dp)
+    } else {
+        10.dp
+    }
+    val containerWidth = lerp(originSizeDp, 268.dp, p.coerceAtLeast(0f))
+    val containerHeight = lerp(originSizeDp, targetMenuHeightDp, p.coerceAtLeast(0f))
+    val cornerRadius = lerp(originSizeDp / 2f, 30.dp, clamped)
+    val endPad = lerp(originEndDp, 12.dp, clamped)
     val bottomPad = lerp(6.dp, 64.dp, p.coerceAtLeast(0f))
     val contentAlpha = ((clamped - 0.16f) / 0.70f).coerceIn(0f, 1f)
     val buttonIconAlpha = (1f - clamped / 0.25f).coerceIn(0f, 1f)
@@ -201,6 +218,7 @@ fun MoreMenuPopup(
             shape = RoundedCornerShape(cornerRadius),
             tier = GlassTier.MENU,
             elevation = 16.dp,
+            highlightShift = (1f - clamped) * 0.85f,
             contentAlignment = Alignment.BottomEnd,
             modifier = Modifier
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
@@ -410,17 +428,23 @@ fun QuickPageMenuPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = LocalNoiruseReduceMotion.current
     val morphProgress = remember { Animatable(if (visible) 1f else 0f) }
 
-    LaunchedEffect(visible) {
-        morphProgress.animateTo(
-            targetValue = if (visible) 1f else 0f,
-            animationSpec = if (visible) {
-                NoiruseMotion.sharedSpring()
-            } else {
-                NoiruseMotion.exitSpring()
-            },
-        )
+    LaunchedEffect(visible, reduceMotion) {
+        val target = if (visible) 1f else 0f
+        if (reduceMotion) {
+            morphProgress.snapTo(target)
+        } else {
+            morphProgress.animateTo(
+                targetValue = target,
+                animationSpec = if (visible) {
+                    NoiruseMotion.sharedSpring()
+                } else {
+                    NoiruseMotion.exitSpring()
+                },
+            )
+        }
     }
 
     val p = morphProgress.value.coerceIn(0f, 1.04f)
@@ -438,6 +462,15 @@ fun QuickPageMenuPanel(
     val contentShiftPx = with(density) { (1f - clamped) * 14.dp.toPx() }
     val scaleX = 0.86f + 0.14f * clamped
     val scaleY = 0.74f + 0.26f * clamped
+
+    val matchedGeometry = LocalNoiruseMatchedGeometry.current
+    val pageRect = matchedGeometry?.pageMenuButtonRect
+    val rootSize = matchedGeometry?.rootSize
+    val originXFraction = if (pageRect != null && rootSize != null && rootSize.width > 0) {
+        (pageRect.center.x / rootSize.width.toFloat()).coerceIn(0.12f, 0.55f)
+    } else {
+        0.32f
+    }
 
     Box(
         modifier = modifier
@@ -460,6 +493,7 @@ fun QuickPageMenuPanel(
             shape = RoundedCornerShape(cornerRadius),
             tier = GlassTier.MENU,
             elevation = 16.dp,
+            highlightShift = (1f - clamped) * -0.75f,
             modifier = Modifier
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(horizontal = 14.dp)
@@ -469,7 +503,7 @@ fun QuickPageMenuPanel(
                 .graphicsLayer {
                     this.scaleX = scaleX
                     this.scaleY = scaleY
-                    transformOrigin = TransformOrigin(0.32f, 1f)
+                    transformOrigin = TransformOrigin(originXFraction, 1f)
                 }
                 .height(lerp(50.dp, targetPanelHeightDp, p.coerceAtLeast(0f)))
                 .clickable(enabled = false, onClick = {})
@@ -632,16 +666,11 @@ fun FullPageMenuSheet(
     onToggleActionVisibility: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = LocalNoiruseReduceMotion.current
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(NoiruseMotion.sheetSpring()) + slideInVertically(
-            initialOffsetY = { it / 2 },
-            animationSpec = NoiruseMotion.sheetSpring(),
-        ),
-        exit = fadeOut(NoiruseMotion.exitSpring()) + slideOutVertically(
-            targetOffsetY = { it / 2 },
-            animationSpec = NoiruseMotion.exitSpring(),
-        ),
+        enter = NoiruseMotion.sheetEnter(reduceMotion),
+        exit = NoiruseMotion.sheetExit(reduceMotion),
         modifier = modifier.fillMaxSize(),
     ) {
         val glass = NoiruseThemeTokens.glass
@@ -649,7 +678,9 @@ fun FullPageMenuSheet(
         val haptics = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
         val dragOffsetY = remember { Animatable(0f) }
-        val dismissThresholdPx = with(density) { 120.dp.toPx() }
+        val dismissThresholdPx = with(density) { 110.dp.toPx() }
+        val flingVelocityPxPerSec = with(density) { 820.dp.toPx() }
+        val settleSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sheetSpring<Float>())
         var isEditingMenu by remember { mutableStateOf(false) }
 
         LaunchedEffect(visible) {
@@ -659,11 +690,13 @@ fun FullPageMenuSheet(
             }
         }
 
+        val dragFade = (dragOffsetY.value / (dismissThresholdPx * 2.4f)).coerceIn(0f, 0.72f)
+        val scrimColor = glass.glassScrim.copy(alpha = (glass.glassScrim.alpha * (1f - dragFade)).coerceAtLeast(0f))
         val displayDomain = domain.ifBlank { "this site" }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(glass.glassScrim)
+                .background(scrimColor)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -692,30 +725,28 @@ fun FullPageMenuSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .pointerInput(Unit) {
+                            .pointerInput(dismissThresholdPx, flingVelocityPxPerSec, reduceMotion) {
+                                val velocityTracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
                                 detectVerticalDragGestures(
+                                    onDragStart = { velocityTracker.resetTracking() },
                                     onDragEnd = {
-                                        if (dragOffsetY.value >= dismissThresholdPx) {
+                                        val velocityY = velocityTracker.calculateVelocity().y
+                                        if (dragOffsetY.value >= dismissThresholdPx || velocityY >= flingVelocityPxPerSec) {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onDismiss()
                                         } else {
                                             scope.launch {
-                                                dragOffsetY.animateTo(
-                                                    0f,
-                                                    spring(dampingRatio = 0.72f, stiffness = 400f),
-                                                )
+                                                dragOffsetY.animateTo(0f, settleSpec)
                                             }
                                         }
                                     },
                                     onDragCancel = {
                                         scope.launch {
-                                            dragOffsetY.animateTo(
-                                                0f,
-                                                spring(dampingRatio = 0.72f, stiffness = 400f),
-                                            )
+                                            dragOffsetY.animateTo(0f, settleSpec)
                                         }
                                     },
                                     onVerticalDrag = { change, dragAmount ->
+                                        velocityTracker.addPosition(change.uptimeMillis, change.position)
                                         val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
                                         if (next > 0f) change.consume()
                                         scope.launch { dragOffsetY.snapTo(next) }
@@ -759,19 +790,13 @@ fun FullPageMenuSheet(
                                 modifier = Modifier.align(Alignment.Center),
                             )
 
-                            TextButton(
+                            NoiruseGlassTextButton(
+                                label = if (isEditingMenu) stringResource(R.string.nav_done) else "Edit",
                                 onClick = { isEditingMenu = !isEditingMenu },
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
-                                    .height(48.dp)
                                     .testTag("page_menu_edit_button"),
-                            ) {
-                                Text(
-                                    text = if (isEditingMenu) stringResource(R.string.nav_done) else "Edit",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
+                            )
                         }
                     }
 
@@ -815,7 +840,7 @@ fun FullPageMenuSheet(
                                             .testTag("page_menu_edit_row_$key"),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Checkbox(
+                                        NoiruseGlassCheckbox(
                                             checked = key !in hiddenActionKeys,
                                             onCheckedChange = { onToggleActionVisibility(key) },
                                         )
@@ -1049,12 +1074,16 @@ fun HideModeFloatingBar(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (hiddenCount > 0) {
-                        TextButton(onClick = onUndo, modifier = Modifier.testTag("hide_mode_undo")) {
-                            Text(stringResource(R.string.hide_mode_undo))
-                        }
-                        TextButton(onClick = onReset, modifier = Modifier.testTag("hide_mode_reset")) {
-                            Text(stringResource(R.string.hide_mode_reset))
-                        }
+                        NoiruseGlassTextButton(
+                            label = stringResource(R.string.hide_mode_undo),
+                            onClick = onUndo,
+                            modifier = Modifier.testTag("hide_mode_undo"),
+                        )
+                        NoiruseGlassTextButton(
+                            label = stringResource(R.string.hide_mode_reset),
+                            onClick = onReset,
+                            modifier = Modifier.testTag("hide_mode_reset"),
+                        )
                     }
                     NoiruseGlassPillButton(
                         label = stringResource(R.string.hide_mode_done),
@@ -1127,7 +1156,7 @@ fun AddBookmarkToDialog(
                     onValueChange = { customFolder = it },
                     label = { Text(stringResource(R.string.menu_bookmark_folder_hint)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = NoiruseRadius.Control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
@@ -1135,7 +1164,10 @@ fun AddBookmarkToDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                    NoiruseGlassTextButton(
+                        label = stringResource(R.string.action_cancel),
+                        onClick = onDismiss,
+                    )
                     NoiruseGlassPillButton(
                         label = stringResource(R.string.action_save),
                         onClick = { onSelectFolder(customFolder.trim(), false) },
@@ -1514,23 +1546,27 @@ private fun PermissionDropdownRow(
                 modifier = Modifier.size(16.dp),
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.site_perm_state_ask)) },
+        NoiruseGlassDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            NoiruseGlassDropdownItem(
+                text = stringResource(R.string.site_perm_state_ask),
                 onClick = {
                     expanded = false
                     onSelectState(SitePermissionEntity.PERMISSION_ASK)
                 },
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.site_perm_state_allow)) },
+            NoiruseGlassDropdownItem(
+                text = stringResource(R.string.site_perm_state_allow),
                 onClick = {
                     expanded = false
                     onSelectState(SitePermissionEntity.PERMISSION_ALLOW)
                 },
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.site_perm_state_deny)) },
+            NoiruseGlassDropdownItem(
+                text = stringResource(R.string.site_perm_state_deny),
+                destructive = true,
                 onClick = {
                     expanded = false
                     onSelectState(SitePermissionEntity.PERMISSION_BLOCK)

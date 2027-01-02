@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.util.Log
+import android.util.LruCache
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
@@ -168,6 +169,29 @@ class WebViewManager(
 
     @Volatile
     private var webViewBackgroundColorArgb: Int = DARK_WEBVIEW_BG
+
+    /**
+     * Compact in-memory history snapshot cache (max 10 MB) for Safari-style swipe-back/forward
+     * peeking cards. Never written to disk and purged immediately on tab destroy or private exit.
+     */
+    data class HistoryPreviewTarget(
+        val url: String,
+        val title: String,
+        val snapshot: Bitmap?,
+    )
+
+    private val historySnapshotCache = object : LruCache<String, Bitmap>(10 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
+    }
+
+    private fun historySnapshotKey(tabId: String, url: String): String = "$tabId|$url"
+
+    private fun clearHistorySnapshotsForTab(tabId: String) {
+        val prefix = "$tabId|"
+        historySnapshotCache.snapshot().keys
+            .filter { it.startsWith(prefix) }
+            .forEach { historySnapshotCache.remove(it) }
+    }
 
     private var activeFullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private val lastBarFlipTimestampMs = mutableMapOf<String, Long>()
@@ -606,6 +630,57 @@ class WebViewManager(
         }
     }
 
+    fun getBackPreview(tabId: String): HistoryPreviewTarget? {
+        val view = getExisting(tabId) ?: return null
+        return runCatching {
+            val list = view.copyBackForwardList()
+            val idx = list.currentIndex - 1
+            if (idx < 0 || idx >= list.size) return@runCatching null
+            val item = list.getItemAtIndex(idx) ?: return@runCatching null
+            val url = item.url.orEmpty()
+            if (url.isBlank() || url == ABOUT_BLANK) return@runCatching null
+            val bmp = historySnapshotCache.get(historySnapshotKey(tabId, url))
+                ?.takeIf { !it.isRecycled }
+            HistoryPreviewTarget(
+                url = url,
+                title = item.title.orEmpty(),
+                snapshot = bmp,
+            )
+        }.getOrNull()
+    }
+
+    fun getForwardPreview(tabId: String): HistoryPreviewTarget? {
+        val view = getExisting(tabId) ?: return null
+        return runCatching {
+            val list = view.copyBackForwardList()
+            val idx = list.currentIndex + 1
+            if (idx < 0 || idx >= list.size) return@runCatching null
+            val item = list.getItemAtIndex(idx) ?: return@runCatching null
+            val url = item.url.orEmpty()
+            if (url.isBlank() || url == ABOUT_BLANK) return@runCatching null
+            val bmp = historySnapshotCache.get(historySnapshotKey(tabId, url))
+                ?.takeIf { !it.isRecycled }
+            HistoryPreviewTarget(
+                url = url,
+                title = item.title.orEmpty(),
+                snapshot = bmp,
+            )
+        }.getOrNull()
+    }
+
+    fun captureHistorySnapshot(tabId: String) {
+        runOnMain {
+            val view = getExisting(tabId) ?: return@runOnMain
+            val url = view.url.orEmpty()
+            if (url.isBlank() || url == ABOUT_BLANK) return@runOnMain
+            captureThumbnailAsync(tabId, targetWidthPx = 360) { bitmap ->
+                if (bitmap != null && !bitmap.isRecycled && pool.containsKey(tabId)) {
+                    historySnapshotCache.put(historySnapshotKey(tabId, url), bitmap)
+                }
+            }
+        }
+    }
+
     fun reload(tabId: String, fallbackUrl: String? = null) {
         runOnMain {
             val existing = getExisting(tabId)
@@ -813,6 +888,7 @@ class WebViewManager(
                 tabDesktopModes.remove(entry.tabId)
                 tabTextZoom.remove(entry.tabId)
                 defaultUserAgents.remove(entry.tabId)
+                clearHistorySnapshotsForTab(entry.tabId)
                 if (!entry.isDestroyed) {
                     destroyEntry(entry, deferDestroy = false)
                 }
@@ -830,6 +906,7 @@ class WebViewManager(
             tabDesktopModes.remove(tabId)
             tabTextZoom.remove(tabId)
             defaultUserAgents.remove(tabId)
+            clearHistorySnapshotsForTab(tabId)
             val wasPrivate = privateTabIds.remove(tabId) || (entry?.isPrivate == true)
             if (entry != null && !entry.isDestroyed) {
                 if (wasPrivate) {
@@ -853,6 +930,7 @@ class WebViewManager(
             tabDesktopModes.clear()
             tabTextZoom.clear()
             defaultUserAgents.clear()
+            historySnapshotCache.evictAll()
             snapshot.forEach { entry ->
                 if (!entry.isDestroyed) {
                     if (entry.isPrivate) {
@@ -1218,7 +1296,10 @@ class WebViewManager(
             samplePageColor(tabId)
             // Re-sample shortly after finish for SPAs (e.g. AI Studio, YouTube, Facebook)
             mainHandler.postDelayed({
-                if (isLive(tabId, view)) samplePageColor(tabId)
+                if (isLive(tabId, view)) {
+                    samplePageColor(tabId)
+                    captureHistorySnapshot(tabId)
+                }
             }, 600L)
             mainHandler.postDelayed({
                 if (isLive(tabId, view)) samplePageColor(tabId)

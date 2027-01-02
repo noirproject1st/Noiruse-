@@ -27,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,14 +54,12 @@ fun RecentlyClosedSheet(
 ) {
     val glass = NoiruseThemeTokens.glass
 
-    Box(
-        modifier = modifier
-            .background(glass.glassScrim)
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    DraggableGlassSheetScrim(
+        onDismiss = onDismiss,
+        modifier = modifier,
+    ) { dragModifier ->
         LiquidGlassSurface(
-            modifier = Modifier
+            modifier = dragModifier
                 .widthIn(max = 540.dp)
                 .fillMaxWidth()
                 .navigationBarsPadding()
@@ -73,7 +70,12 @@ fun RecentlyClosedSheet(
             tier = GlassTier.SHEET,
             elevation = NoiruseElevation.sheet,
         ) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                SheetGrabHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 10.dp),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -88,15 +90,12 @@ fun RecentlyClosedSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (entries.isNotEmpty()) {
-                        TextButton(
+                        NoiruseGlassTextButton(
+                            label = stringResource(R.string.action_clear_all),
                             onClick = onClearAll,
+                            destructive = true,
                             modifier = Modifier.testTag("clear_recently_closed_button"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_clear_all),
-                                color = glass.dangerTint,
-                            )
-                        }
+                        )
                     }
                     IconButton(
                         onClick = onDismiss,
@@ -132,7 +131,7 @@ fun RecentlyClosedSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .clip(NoiruseRadius.Tile)
                                     .background(glass.glassFillInput.copy(alpha = 0.55f))
                                     .clickable { onReopen(entry) }
                                     .padding(horizontal = 14.dp, vertical = 12.dp)

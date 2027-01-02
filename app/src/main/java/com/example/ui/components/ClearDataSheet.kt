@@ -21,9 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,14 +65,12 @@ fun ClearDataSheet(
 
     val hasSelection = clearHistory || clearCookies || clearCache || clearOffline || clearStats || clearPerms
 
-    Box(
-        modifier = modifier
-            .background(glass.glassScrim)
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    DraggableGlassSheetScrim(
+        onDismiss = onDismiss,
+        modifier = modifier,
+    ) { dragModifier ->
         LiquidGlassSurface(
-            modifier = Modifier
+            modifier = dragModifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .heightIn(max = 640.dp)
@@ -89,9 +84,14 @@ fun ClearDataSheet(
         ) {
             Column(
                 modifier = Modifier
-                    .padding(horizontal = 18.dp, vertical = 16.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
+                SheetGrabHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 10.dp),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -179,7 +179,8 @@ fun ClearDataSheet(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                Button(
+                NoiruseGlassPillButton(
+                    label = stringResource(R.string.clear_data_confirm),
                     onClick = {
                         onClearSelected(
                             clearHistory,
@@ -190,19 +191,14 @@ fun ClearDataSheet(
                             clearPerms,
                         )
                     },
+                    primary = true,
+                    destructive = true,
                     enabled = hasSelection,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = glass.dangerTint,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
+                    fillWidth = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
                         .testTag("clear_data_confirm_button"),
-                ) {
-                    Text(text = stringResource(R.string.clear_data_confirm))
-                }
+                )
             }
         }
     }
@@ -220,13 +216,13 @@ private fun ClearDataOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 54.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(NoiruseRadius.Inner)
             .clickable(onClick = onToggle)
             .padding(vertical = 4.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(
+        NoiruseGlassCheckbox(
             checked = checked,
             onCheckedChange = { onToggle() },
         )

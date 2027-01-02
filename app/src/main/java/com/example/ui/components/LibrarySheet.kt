@@ -38,14 +38,11 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -105,14 +102,12 @@ fun LibrarySheet(
     var showClearOfflineDialog by remember { mutableStateOf(false) }
     var readingUnreadOnly by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = modifier
-            .background(glass.glassScrim)
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+    DraggableGlassSheetScrim(
+        onDismiss = onDismiss,
+        modifier = modifier,
+    ) { dragModifier ->
         LiquidGlassSurface(
-            modifier = Modifier
+            modifier = dragModifier
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
                 .fillMaxHeight(0.86f)
@@ -125,7 +120,12 @@ fun LibrarySheet(
             tier = GlassTier.SHEET,
             elevation = NoiruseElevation.sheet,
         ) {
-            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+                SheetGrabHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 8.dp),
+                )
                 // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -151,27 +151,21 @@ fun LibrarySheet(
                         }
 
                         LibraryTab.HISTORY -> if (historyEntries.isNotEmpty() || historySearchQuery.isNotBlank()) {
-                            TextButton(
+                            NoiruseGlassTextButton(
+                                label = stringResource(R.string.action_clear_all),
                                 onClick = { showClearHistoryDialog = true },
+                                destructive = true,
                                 modifier = Modifier.testTag("library_clear_history_button"),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.action_clear_all),
-                                    color = glass.dangerTint,
-                                )
-                            }
+                            )
                         }
 
                         LibraryTab.OFFLINE -> if (offlinePages.isNotEmpty()) {
-                            TextButton(
+                            NoiruseGlassTextButton(
+                                label = stringResource(R.string.action_clear_all),
                                 onClick = { showClearOfflineDialog = true },
+                                destructive = true,
                                 modifier = Modifier.testTag("library_clear_offline_button"),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.action_clear_all),
-                                    color = glass.dangerTint,
-                                )
-                            }
+                            )
                         }
 
                         LibraryTab.READING_LIST -> Unit
@@ -247,49 +241,63 @@ fun LibrarySheet(
     }
 
     if (showClearHistoryDialog) {
-        AlertDialog(
+        NoiruseGlassDialog(
             onDismissRequest = { showClearHistoryDialog = false },
-            title = { Text(stringResource(R.string.history_clear_title)) },
-            text = { Text(stringResource(R.string.history_clear_body)) },
+            title = stringResource(R.string.history_clear_title),
             confirmButton = {
-                TextButton(
+                NoiruseGlassPillButton(
+                    label = stringResource(R.string.action_clear_all),
                     onClick = {
                         showClearHistoryDialog = false
                         onClearHistory()
                     },
-                ) {
-                    Text(stringResource(R.string.action_clear_all), color = glass.dangerTint)
-                }
+                    primary = true,
+                    destructive = true,
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showClearHistoryDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+                NoiruseGlassTextButton(
+                    label = stringResource(R.string.action_cancel),
+                    onClick = { showClearHistoryDialog = false },
+                )
             },
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.history_clear_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 
     if (showClearOfflineDialog) {
-        AlertDialog(
+        NoiruseGlassDialog(
             onDismissRequest = { showClearOfflineDialog = false },
-            title = { Text(stringResource(R.string.offline_clear_confirm_title)) },
-            text = { Text(stringResource(R.string.offline_clear_confirm_body)) },
+            title = stringResource(R.string.offline_clear_confirm_title),
             confirmButton = {
-                TextButton(
+                NoiruseGlassPillButton(
+                    label = stringResource(R.string.action_delete),
                     onClick = {
                         showClearOfflineDialog = false
                         onClearOfflinePages()
                     },
-                ) {
-                    Text(stringResource(R.string.action_delete), color = glass.dangerTint)
-                }
+                    primary = true,
+                    destructive = true,
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showClearOfflineDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+                NoiruseGlassTextButton(
+                    label = stringResource(R.string.action_cancel),
+                    onClick = { showClearOfflineDialog = false },
+                )
             },
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.offline_clear_confirm_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -794,48 +802,46 @@ fun AddBookmarkDialog(
     var title by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
 
-    AlertDialog(
+    NoiruseGlassDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (defaultFavorite) R.string.bookmark_add_favorite else R.string.bookmark_add,
-                ),
+        title = stringResource(
+            if (defaultFavorite) R.string.bookmark_add_favorite else R.string.bookmark_add,
+        ),
+        confirmButton = {
+            NoiruseGlassPillButton(
+                label = stringResource(R.string.action_save),
+                onClick = { onConfirm(url.trim(), title.trim(), defaultFavorite) },
+                primary = true,
+                enabled = url.isNotBlank(),
+                modifier = Modifier.testTag("add_bookmark_confirm_button"),
             )
         },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.bookmark_add_title_hint)) },
-                    modifier = Modifier.fillMaxWidth().testTag("add_bookmark_title_input"),
-                )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.bookmark_add_url_hint)) },
-                    modifier = Modifier.fillMaxWidth().testTag("add_bookmark_url_input"),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = url.isNotBlank(),
-                onClick = { onConfirm(url.trim(), title.trim(), defaultFavorite) },
-                modifier = Modifier.testTag("add_bookmark_confirm_button"),
-            ) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
+            NoiruseGlassTextButton(
+                label = stringResource(R.string.action_cancel),
+                onClick = onDismiss,
+            )
         },
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                singleLine = true,
+                shape = NoiruseRadius.Control,
+                label = { Text(stringResource(R.string.bookmark_add_title_hint)) },
+                modifier = Modifier.fillMaxWidth().testTag("add_bookmark_title_input"),
+            )
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                singleLine = true,
+                shape = NoiruseRadius.Control,
+                label = { Text(stringResource(R.string.bookmark_add_url_hint)) },
+                modifier = Modifier.fillMaxWidth().testTag("add_bookmark_url_input"),
+            )
+        }
+    }
 }
 
 private fun formatBytes(bytes: Long): String = when {

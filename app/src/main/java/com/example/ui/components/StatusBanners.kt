@@ -191,6 +191,7 @@ fun LiveDownloadCapsule(
                 if (isEmpty()) append("Downloading…")
             }
 
+            val matchedGeometry = LocalNoiruseMatchedGeometry.current
             LiquidGlassSurface(
                 shape = NoiruseRadius.Pill,
                 tier = GlassTier.MENU,
@@ -198,13 +199,17 @@ fun LiveDownloadCapsule(
                 elevation = NoiruseElevation.capsule,
                 modifier = Modifier
                     .widthIn(min = 180.dp, max = 300.dp)
+                    .reportAnchorRect { matchedGeometry?.downloadCapsuleRect = it }
                     .liquidPress(interaction, pressedScale = NoiruseMotion.PRESS_SCALE)
                     .clip(NoiruseRadius.Pill)
                     .clickable(
                         interactionSource = interaction,
                         indication = null,
                         role = Role.Button,
-                        onClick = onClick,
+                        onClick = {
+                            matchedGeometry?.openedDownloadsFromCapsule = true
+                            onClick()
+                        },
                     )
                     .testTag("live_download_capsule"),
             ) {
@@ -305,16 +310,11 @@ fun UndoTabClosedBanner(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    TextButton(
+                    NoiruseGlassTextButton(
+                        label = stringResource(R.string.action_undo),
                         onClick = onUndo,
                         modifier = Modifier.testTag("undo_close_tab_button"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_undo),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+                    )
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier.testTag("dismiss_undo_button"),

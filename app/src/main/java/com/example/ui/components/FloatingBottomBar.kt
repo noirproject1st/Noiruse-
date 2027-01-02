@@ -2,6 +2,10 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -119,6 +123,7 @@ import kotlin.math.roundToInt
  *
  * Shrinks to a compact centered domain label pill on scroll-down or manual Hide Toolbar.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun FloatingBottomBar(
     uiState: BrowserUiState,
@@ -150,115 +155,133 @@ fun FloatingBottomBar(
     val isCompact = uiState.isBarCompact &&
         !uiState.isAddressEditing &&
         !uiState.isOnStartPage
+    val reduceMotion = LocalNoiruseReduceMotion.current
 
     val bottomPadding by animateDpAsState(
         targetValue = if (isCompact) 4.dp else 6.dp,
-        animationSpec = NoiruseMotion.dpSpring(),
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.dpSpring()),
         label = "barBottomPad",
     )
 
-    // Use navigationBars.union(ime) so the system gesture bar / 3-button nav bar and IME never double-pad
-    // or cause a vertical jump when opening/closing the keyboard.
-    Box(
+    SharedTransitionLayout(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
             .padding(horizontal = 10.dp)
             .padding(bottom = bottomPadding),
-        contentAlignment = Alignment.BottomCenter,
     ) {
-        AnimatedContent(
-            targetState = when {
-                uiState.isAddressEditing -> SingleBarMode.EDITING
-                isCompact -> SingleBarMode.COMPACT
-                else -> SingleBarMode.EXPANDED
-            },
-            transitionSpec = {
-                (fadeIn(NoiruseMotion.sharedSpring()) +
-                    scaleIn(initialScale = 0.92f, animationSpec = NoiruseMotion.sharedSpring()))
-                    .togetherWith(
-                        fadeOut(NoiruseMotion.exitSpring()) +
-                            scaleOut(targetScale = 0.92f, animationSpec = NoiruseMotion.exitSpring()),
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            AnimatedContent(
+                targetState = when {
+                    uiState.isAddressEditing -> SingleBarMode.EDITING
+                    isCompact -> SingleBarMode.COMPACT
+                    else -> SingleBarMode.EXPANDED
+                },
+                transitionSpec = {
+                    val enterSpec = NoiruseMotion.adaptive<Float>(reduceMotion, NoiruseMotion.sharedSpring())
+                    val exitSpec = NoiruseMotion.adaptive<Float>(reduceMotion, NoiruseMotion.exitSpring())
+                    (fadeIn(enterSpec) +
+                        scaleIn(initialScale = if (reduceMotion) 1f else 0.94f, animationSpec = enterSpec))
+                        .togetherWith(
+                            fadeOut(exitSpec) +
+                                scaleOut(targetScale = if (reduceMotion) 1f else 0.95f, animationSpec = exitSpec),
+                        )
+                        .using(
+                            SizeTransform(clip = false) { _, _ ->
+                                NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring())
+                            },
+                        )
+                },
+                label = "singleBottomBarMode",
+            ) { mode ->
+                val capsuleBoundsModifier = Modifier.sharedBounds(
+                    sharedContentState = rememberSharedContentState(key = "noiruse_address_capsule"),
+                    animatedVisibilityScope = this@AnimatedContent,
+                    boundsTransform = { _, _ ->
+                        NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring())
+                    },
+                    resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                )
+                when (mode) {
+                    SingleBarMode.EDITING -> EditingAddressBar(
+                        input = uiState.addressInput,
+                        clipboardText = uiState.clipboardText,
+                        hasClipboardHint = uiState.hasClipboardHint,
+                        sharedBoundsModifier = capsuleBoundsModifier,
+                        onInputChange = onAddressInputChange,
+                        onSubmit = { value ->
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSubmitAddress(value)
+                        },
+                        onPasteAndGo = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onPasteAndGo()
+                        },
+                        onCancel = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCancelEditing()
+                        },
                     )
-                    .using(
-                        SizeTransform(clip = false) { _, _ -> NoiruseMotion.sharedSpring() },
+
+                    SingleBarMode.COMPACT -> CompactDomainPill(
+                        displayHost = displayHost.ifBlank { stringResource(R.string.app_name) },
+                        isSecure = isSecure,
+                        isPrivateMode = uiState.isPrivateMode,
+                        isLoading = uiState.isLoading,
+                        loadProgress = uiState.loadProgress,
+                        pageTintColor = pageTintColor,
+                        canSwipeTabs = uiState.tabCount > 1,
+                        sharedBoundsModifier = capsuleBoundsModifier,
+                        onSwitchTab = onSwitchTab,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onExpandCompactBar()
+                        },
                     )
-            },
-            label = "singleBottomBarMode",
-        ) { mode ->
-            when (mode) {
-                SingleBarMode.EDITING -> EditingAddressBar(
-                    input = uiState.addressInput,
-                    clipboardText = uiState.clipboardText,
-                    hasClipboardHint = uiState.hasClipboardHint,
-                    onInputChange = onAddressInputChange,
-                    onSubmit = { value ->
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSubmitAddress(value)
-                    },
-                    onPasteAndGo = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onPasteAndGo()
-                    },
-                    onCancel = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onCancelEditing()
-                    },
-                )
 
-                SingleBarMode.COMPACT -> CompactDomainPill(
-                    displayHost = displayHost.ifBlank { stringResource(R.string.app_name) },
-                    isSecure = isSecure,
-                    isPrivateMode = uiState.isPrivateMode,
-                    isLoading = uiState.isLoading,
-                    loadProgress = uiState.loadProgress,
-                    pageTintColor = pageTintColor,
-                    canSwipeTabs = uiState.tabCount > 1,
-                    onSwitchTab = onSwitchTab,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onExpandCompactBar()
-                    },
-                )
-
-                SingleBarMode.EXPANDED -> SingleFloatingLiquidRow(
-                    displayHost = displayHost,
-                    isOnStartPage = uiState.isOnStartPage,
-                    isPrivateMode = uiState.isPrivateMode,
-                    isLoading = uiState.isLoading,
-                    loadProgress = uiState.loadProgress,
-                    canGoBack = uiState.canGoBack,
-                    canGoForward = uiState.canGoForward,
-                    isQuickPageMenuOpen = uiState.isQuickPageMenuOpen,
-                    isMoreMenuOpen = uiState.isMoreMenuOpen,
-                    tabCount = uiState.tabCount,
-                    pageTintColor = pageTintColor,
-                    onBack = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onBack()
-                    },
-                    onForward = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onForward()
-                    },
-                    onOpenQuickPageMenu = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenQuickPageMenu()
-                    },
-                    onAddressBarTap = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onAddressBarTap()
-                    },
-                    onReloadOrStop = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onReloadOrStop()
-                    },
-                    onOpenMoreMenu = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenMoreMenu()
-                    },
-                    onSwitchTab = onSwitchTab,
-                )
+                    SingleBarMode.EXPANDED -> SingleFloatingLiquidRow(
+                        displayHost = displayHost,
+                        isOnStartPage = uiState.isOnStartPage,
+                        isPrivateMode = uiState.isPrivateMode,
+                        isLoading = uiState.isLoading,
+                        loadProgress = uiState.loadProgress,
+                        canGoBack = uiState.canGoBack,
+                        canGoForward = uiState.canGoForward,
+                        isQuickPageMenuOpen = uiState.isQuickPageMenuOpen,
+                        isMoreMenuOpen = uiState.isMoreMenuOpen,
+                        tabCount = uiState.tabCount,
+                        pageTintColor = pageTintColor,
+                        sharedBoundsModifier = capsuleBoundsModifier,
+                        onBack = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onBack()
+                        },
+                        onForward = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onForward()
+                        },
+                        onOpenQuickPageMenu = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenQuickPageMenu()
+                        },
+                        onAddressBarTap = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onAddressBarTap()
+                        },
+                        onReloadOrStop = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onReloadOrStop()
+                        },
+                        onOpenMoreMenu = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenMoreMenu()
+                        },
+                        onSwitchTab = onSwitchTab,
+                    )
+                }
             }
         }
     }
@@ -279,6 +302,7 @@ private fun SingleFloatingLiquidRow(
     isMoreMenuOpen: Boolean,
     tabCount: Int,
     pageTintColor: Color?,
+    sharedBoundsModifier: Modifier = Modifier,
     onBack: () -> Unit,
     onForward: () -> Unit,
     onOpenQuickPageMenu: () -> Unit,
@@ -300,27 +324,28 @@ private fun SingleFloatingLiquidRow(
     val maxOffsetPx = with(density) { 74.dp.toPx() }
     val animatedProgress by animateFloatAsState(
         targetValue = if (isLoading) loadProgress.coerceIn(0.06f, 0.98f) else 0f,
-        animationSpec = NoiruseMotion.floatSpring(),
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.floatSpring()),
         label = "capsuleLoadProgress",
     )
+    val dragStretchFraction = if (reduceMotion) 0f else (abs(dragOffset.value) / maxOffsetPx).coerceIn(0f, 1f)
     val capsuleScaleX by animateFloatAsState(
-        targetValue = if (isQuickPageMenuOpen) 1.02f else 1f,
-        animationSpec = NoiruseMotion.sharedSpring(),
+        targetValue = (if (isQuickPageMenuOpen && !reduceMotion) 1.025f else 1f) + 0.032f * dragStretchFraction,
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring()),
         label = "capsuleBulgeX",
     )
     val capsuleScaleY by animateFloatAsState(
-        targetValue = if (isQuickPageMenuOpen) 1.06f else 1f,
-        animationSpec = NoiruseMotion.sharedSpring(),
+        targetValue = (if (isQuickPageMenuOpen && !reduceMotion) 1.06f else 1f) - 0.025f * dragStretchFraction,
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring()),
         label = "capsuleBulgeY",
     )
     val moreAlpha by animateFloatAsState(
         targetValue = if (isMoreMenuOpen) 0f else 1f,
-        animationSpec = NoiruseMotion.exitSpring(),
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.exitSpring()),
         label = "moreDotsFade",
     )
     val moreScale by animateFloatAsState(
-        targetValue = if (isMoreMenuOpen) 0.82f else 1f,
-        animationSpec = NoiruseMotion.sharedSpring(),
+        targetValue = if (isMoreMenuOpen && !reduceMotion) 0.80f else 1f,
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring()),
         label = "moreDotsScale",
     )
     val backInteraction = remember { MutableInteractionSource() }
@@ -369,8 +394,10 @@ private fun SingleFloatingLiquidRow(
 
                 AnimatedVisibility(
                     visible = canGoForward,
-                    enter = expandHorizontally(NoiruseMotion.sharedSpring()) + fadeIn(NoiruseMotion.sharedSpring()),
-                    exit = shrinkHorizontally(NoiruseMotion.exitSpring()) + fadeOut(NoiruseMotion.exitSpring()),
+                    enter = expandHorizontally(NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring())) +
+                        fadeIn(NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.sharedSpring())),
+                    exit = shrinkHorizontally(NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.exitSpring())) +
+                        fadeOut(NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.exitSpring())),
                 ) {
                     IconButton(
                         onClick = onForward,
@@ -407,6 +434,7 @@ private fun SingleFloatingLiquidRow(
             modifier = Modifier
                 .weight(1f)
                 .height(50.dp)
+                .then(sharedBoundsModifier)
                 .graphicsLayer {
                     scaleX = capsuleScaleX
                     scaleY = capsuleScaleY
@@ -427,12 +455,12 @@ private fun SingleFloatingLiquidRow(
                             scope.launch {
                                 dragOffset.animateTo(
                                     0f,
-                                    spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMediumLow),
+                                    NoiruseMotion.adaptive(reduceMotion, spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMediumLow)),
                                 )
                             }
                         },
                         onDragCancel = {
-                            scope.launch { dragOffset.animateTo(0f, spring()) }
+                            scope.launch { dragOffset.animateTo(0f, NoiruseMotion.adaptive(reduceMotion, spring())) }
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
@@ -448,7 +476,7 @@ private fun SingleFloatingLiquidRow(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = if (isOnStartPage) 16.dp else 38.dp)
+                        .padding(horizontal = if (isOnStartPage) 14.dp else 32.dp)
                         .liquidPress(addressInteraction, pressedScale = 0.96f)
                         .clickable(
                             interactionSource = addressInteraction,
@@ -483,8 +511,9 @@ private fun SingleFloatingLiquidRow(
                         }
                     } else {
                         val domainFontSize = when {
-                            displayHost.length > 20 -> 12.sp
-                            displayHost.length > 15 -> 13.sp
+                            displayHost.length > 22 -> 10.5.sp
+                            displayHost.length > 18 -> 11.5.sp
+                            displayHost.length > 13 -> 12.5.sp
                             else -> 14.sp
                         }
                         Text(
@@ -492,7 +521,7 @@ private fun SingleFloatingLiquidRow(
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontSize = domainFontSize,
                                 fontWeight = FontWeight.SemiBold,
-                                letterSpacing = (-0.15).sp,
+                                letterSpacing = (-0.25).sp,
                             ),
                             color = contentColor,
                             maxLines = 1,
@@ -503,20 +532,22 @@ private fun SingleFloatingLiquidRow(
                 }
 
                 if (!isOnStartPage) {
+                    val matchedGeometry = LocalNoiruseMatchedGeometry.current
                     IconButton(
                         onClick = onOpenQuickPageMenu,
                         interactionSource = pageMenuInteraction,
                         modifier = Modifier
                             .align(Alignment.CenterStart)
                             .size(48.dp)
-                            .offset(x = (-3).dp)
+                            .offset(x = (-5).dp)
+                            .reportAnchorRect { matchedGeometry?.pageMenuButtonRect = it }
                             .liquidPress(pageMenuInteraction, pressedScale = 0.86f)
                             .testTag("page_menu_icon_button"),
                     ) {
                         PageMenuGlyphIcon(
                             color = if (isQuickPageMenuOpen) MaterialTheme.colorScheme.primary else contentColor,
                             contentDescription = stringResource(R.string.page_menu_desc),
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(17.dp),
                         )
                     }
 
@@ -526,18 +557,18 @@ private fun SingleFloatingLiquidRow(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .size(48.dp)
-                            .offset(x = 2.dp)
+                            .offset(x = 4.dp)
                             .liquidPress(reloadInteraction, pressedScale = 0.86f)
                             .testTag(if (isLoading) "stop_button" else "reload_button"),
                     ) {
                         AnimatedContent(
                             targetState = isLoading,
                             transitionSpec = {
-                                (fadeIn(NoiruseMotion.pressSpring()) +
-                                    scaleIn(initialScale = 0.65f, animationSpec = NoiruseMotion.pressSpring()))
+                                (fadeIn(NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.pressSpring())) +
+                                    scaleIn(initialScale = 0.65f, animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.pressSpring())))
                                     .togetherWith(
-                                        fadeOut(NoiruseMotion.exitSpring()) +
-                                            scaleOut(targetScale = 0.65f, animationSpec = NoiruseMotion.exitSpring()),
+                                        fadeOut(NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.exitSpring())) +
+                                            scaleOut(targetScale = 0.65f, animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.exitSpring())),
                                     )
                             },
                             label = "reloadStopIconMorph",
@@ -548,18 +579,18 @@ private fun SingleFloatingLiquidRow(
                                     if (loading) R.string.nav_stop else R.string.nav_reload,
                                 ),
                                 tint = contentColor,
-                                modifier = Modifier.size(19.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
                 }
 
-                // Vivid blue -> violet -> pink gradient progress line while loading
+                // Vivid blue -> violet -> pink gradient progress line inset neatly inside capsule curve
                 if (isLoading) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(horizontal = 20.dp)
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 24.dp, vertical = 2.dp)
                             .fillMaxWidth()
                             .height(2.5.dp)
                             .clip(NoiruseRadius.Pill)
@@ -578,6 +609,7 @@ private fun SingleFloatingLiquidRow(
         }
 
         // Piece 3 (Right): Round "•••" glass button that smoothly hands off to its morphing popup
+        val matchedGeometry = LocalNoiruseMatchedGeometry.current
         LiquidGlassSurface(
             shape = CircleShape,
             tier = GlassTier.BAR,
@@ -586,6 +618,7 @@ private fun SingleFloatingLiquidRow(
             borderHighlightColor = if (isPrivateMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else null,
             modifier = Modifier
                 .size(50.dp)
+                .reportAnchorRect { matchedGeometry?.moreButtonRect = it }
                 .graphicsLayer {
                     alpha = moreAlpha
                     scaleX = moreScale
@@ -661,19 +694,22 @@ private fun CompactDomainPill(
     loadProgress: Float,
     pageTintColor: Color?,
     canSwipeTabs: Boolean,
+    sharedBoundsModifier: Modifier = Modifier,
     onSwitchTab: (Int) -> Boolean,
     onClick: () -> Unit,
 ) {
     val contentColor = glassContentColor(pageTintColor)
+    val reduceMotion = LocalNoiruseReduceMotion.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val dragOffset = remember { Animatable(0f) }
     val switchThresholdPx = with(density) { 46.dp.toPx() }
     val maxOffsetPx = with(density) { 70.dp.toPx() }
+    val compactStretch = if (reduceMotion) 0f else (abs(dragOffset.value) / maxOffsetPx).coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = if (isLoading) loadProgress.coerceIn(0.06f, 0.98f) else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = NoiruseMotion.adaptive(reduceMotion, NoiruseMotion.floatSpring()),
         label = "compactLoadProgress",
     )
     val restoreDesc = stringResource(R.string.toolbar_restore_desc)
@@ -682,8 +718,13 @@ private fun CompactDomainPill(
         modifier = Modifier
             .height(48.dp)
             .widthIn(min = 128.dp, max = 280.dp)
+            .then(sharedBoundsModifier)
+            .graphicsLayer {
+                scaleX = 1f + 0.045f * compactStretch
+                scaleY = 1f - 0.035f * compactStretch
+            }
             .offset { IntOffset(dragOffset.value.roundToInt(), 0) }
-            .pointerInput(canSwipeTabs) {
+            .pointerInput(canSwipeTabs, reduceMotion) {
                 if (!canSwipeTabs) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragEnd = {
@@ -698,12 +739,12 @@ private fun CompactDomainPill(
                         scope.launch {
                             dragOffset.animateTo(
                                 0f,
-                                spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                                NoiruseMotion.adaptive(reduceMotion, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)),
                             )
                         }
                     },
                     onDragCancel = {
-                        scope.launch { dragOffset.animateTo(0f, spring()) }
+                        scope.launch { dragOffset.animateTo(0f, NoiruseMotion.adaptive(reduceMotion, spring())) }
                     },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
@@ -779,6 +820,7 @@ private fun EditingAddressBar(
     input: String,
     clipboardText: String?,
     hasClipboardHint: Boolean,
+    sharedBoundsModifier: Modifier = Modifier,
     onInputChange: (String) -> Unit,
     onSubmit: (String) -> Unit,
     onPasteAndGo: () -> Unit,
@@ -915,7 +957,8 @@ private fun EditingAddressBar(
             LiquidGlassSurface(
                 modifier = Modifier
                     .weight(1f)
-                    .height(50.dp),
+                    .height(50.dp)
+                    .then(sharedBoundsModifier),
                 shape = RoundedCornerShape(25.dp),
                 tier = GlassTier.MENU,
                 elevation = 16.dp,
@@ -994,18 +1037,14 @@ private fun EditingAddressBar(
                 tier = GlassTier.BAR,
                 elevation = 10.dp,
             ) {
-                TextButton(
+                NoiruseGlassTextButton(
+                    label = stringResource(R.string.search_field_cancel),
                     onClick = onCancel,
                     modifier = Modifier
                         .height(50.dp)
+                        .padding(horizontal = 4.dp)
                         .testTag("cancel_address_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.search_field_cancel),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                )
             }
         }
     }

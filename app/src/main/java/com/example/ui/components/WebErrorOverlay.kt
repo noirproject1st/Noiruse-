@@ -19,11 +19,8 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WifiOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -153,57 +150,41 @@ fun WebErrorOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (isSecurityBlock) {
-                        Button(
-                            onClick = onGoHome,
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                        NoiruseGlassPillButton(
+                            label = stringResource(
+                                if (error is WebErrorState.FraudulentSite) {
+                                    R.string.error_fraud_back_safety
+                                } else {
+                                    R.string.action_go_home
+                                },
                             ),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("error_home_button"),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    if (error is WebErrorState.FraudulentSite) {
-                                        R.string.error_fraud_back_safety
-                                    } else {
-                                        R.string.action_go_home
-                                    },
-                                ),
-                            )
-                        }
+                            onClick = onGoHome,
+                            primary = true,
+                            modifier = Modifier.testTag("error_home_button"),
+                        )
                     } else {
-                        OutlinedButton(
+                        NoiruseGlassPillButton(
+                            label = stringResource(R.string.action_go_home),
                             onClick = onGoHome,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("error_home_button"),
-                        ) {
-                            Text(text = stringResource(R.string.action_go_home))
-                        }
+                            primary = false,
+                            outlined = true,
+                            modifier = Modifier.testTag("error_home_button"),
+                        )
 
-                        Button(
+                        NoiruseGlassPillButton(
+                            label = stringResource(R.string.action_retry),
                             onClick = onRetry,
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("error_retry_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.size(6.dp))
-                            Text(text = stringResource(R.string.action_retry))
-                        }
+                            primary = true,
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    tint = androidx.compose.ui.graphics.Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            modifier = Modifier.testTag("error_retry_button"),
+                        )
                     }
                 }
             }
